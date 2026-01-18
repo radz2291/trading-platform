@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-deep: #000000;
+    --surface: #121212;
+    --accent: #C1B4FF;
+    --text-primary: #ffffff;
+    --text-secondary: #8E8E93;
+    --border: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    @apply bg-black text-white font-sans antialiased;
+    margin: 0;
+    overflow: hidden;
+    touch-action: manipulation;
+    height: 100dvh;
+    width: 100vw;
+  }
+}
+
+@layer components {
+  .mica {
+    background: rgba(14, 14, 14, 0.75);
+    backdrop-filter: blur(40px) saturate(200%);
+    -webkit-backdrop-filter: blur(40px) saturate(200%);
+  }
+
+  .sidebar-item {
+    @apply flex items-center justify-center text-white/40 transition-all duration-200 cursor-pointer flex-1 py-1 relative;
+  }
+
+  .sidebar-item:hover {
+    @apply text-white/80;
+  }
+
+  .sidebar-item.active {
+    @apply text-white;
+  }
+
+  .sidebar-item.active::after {
+    content: '';
+    @apply absolute left-1/2 top-0 -translate-x-1/2 w-2/5 h-[2px] bg-accent rounded-b shadow-[0_0_10px_theme(colors.accent)];
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-white/5 rounded-full;
+  }
+}
+
+.font-mono-tabular {
+  font-variant-numeric: tabular-nums;
+  @apply font-mono;
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 1rem);
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0.5rem);
+}
+
+/* Ensure chart container takes full available space */
+#tv-chart-container {
+  width: 100%;
+  height: 100%;
+}
