@@ -1,0 +1,259 @@
+import { MetaApiService, metaApiService } from './MetaApiService';
+import { Timeframe } from '../types';
+import { META_API_CONFIG } from '../config';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+export type SyncPriority = 'realtime' | 'high' | 'background';
+export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
+
+export interface SyncTask {
+    symbol: string;
+    timeframe: Timeframe;
+    priority: SyncPriority;
+    options?: { limit?: number; start?: Date };
+}
+
+export interface SyncState {
+    status: SyncStatus;
+    lastSync: Date | null;
+    error: string | null;
+    activeTask: SyncTask | null;
+    queueLength: number;
+    completedTasks: number;
+    totalTasks: number;
+}
+
+type SyncStateListener = (state: SyncState) => void;
+
+// =============================================================================
+// SyncManager - Intelligent Priority Queue for Market Data Sync
+// =============================================================================
+
+/**
+ * SyncManager replaces blind polling with an intelligent priority queue.
+ * 
+ * - **Realtime**: Active symbol gets immediate priority
+ * - **High**: User-initiated syncs (manual refresh)
+ * - **Background**: Watchlist data synced when idle
+ * 
+ * The queue processes tasks in priority order, with throttling to respect
+ * API rate limits.
+ */
+export class SyncManager {
+    private queue: SyncTask[] = [];
+    private state: SyncState = {
+        status: 'idle',
+        lastSync: null,
+        error: null,
+        activeTask: null,
+        queueLength: 0,
+        completedTasks: 0,
+        totalTasks: 0,
+    };
+
+    private listeners: Set<SyncStateListener> = new Set();
+    private isProcessing = false;
+    private service: MetaApiService;
+    private throttleMs: number;
+
+    constructor(throttleMs: number = 500) {
+        this.service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
+        this.throttleMs = throttleMs;
+    }
+
+    // ===========================================================================
+    // Public API
+    // ===========================================================================
+
+    /**
+     * Add a task to the sync queue.
+     * Higher priority tasks are inserted at the front.
+     */
+    enqueue(task: SyncTask): void {
+        // Check for duplicate (same symbol + timeframe)
+        const exists = this.queue.some(
+            t => t.symbol === task.symbol && t.timeframe === task.timeframe
+        );
+        if (exists) {
+            // Upgrade priority if new task is higher priority
+            const existingIndex = this.queue.findIndex(
+                t => t.symbol === task.symbol && t.timeframe === task.timeframe
+            );
+            if (this.getPriorityValue(task.priority) > this.getPriorityValue(this.queue[existingIndex].priority)) {
+                this.queue.splice(existingIndex, 1);
+            } else {
+                return; // Already queued with same or higher priority
+            }
+        }
+
+        // Insert based on priority
+        const insertIndex = this.queue.findIndex(
+            t => this.getPriorityValue(t.priority) < this.getPriorityValue(task.priority)
+        );
+
+        if (insertIndex === -1) {
+            this.queue.push(task);
+        } else {
+            this.queue.splice(insertIndex, 0, task);
+        }
+
+        this.updateState({ queueLength: this.queue.length });
+        this.processQueue();
+    }
+
+    /**
+     * Prioritize a symbol - bumps all tasks for this symbol to realtime priority.
+     * Used when user switches to a new symbol.
+     */
+    prioritize(symbol: string): void {
+        // Remove existing tasks for this symbol
+        const existingTasks = this.queue.filter(t => t.symbol === symbol);
+        this.queue = this.queue.filter(t => t.symbol !== symbol);
+
+        // Re-add with realtime priority at the front
+        const prioritizedTasks = existingTasks.map(t => ({
+            ...t,
+            priority: 'realtime' as SyncPriority
+        }));
+
+        this.queue = [...prioritizedTasks, ...this.queue];
+        this.updateState({ queueLength: this.queue.length });
+    }
+
+    /**
+     * Enqueue all symbols in the watchlist for background sync.
+     */
+    enqueueWatchlist(watchlist: string[], timeframes: Timeframe[] = ['1h', '15m']): void {
+        const totalNewTasks = watchlist.length * timeframes.length;
+        this.updateState({ totalTasks: this.state.totalTasks + totalNewTasks });
+
+        for (const symbol of watchlist) {
+            for (const tf of timeframes) {
+                this.enqueue({
+                    symbol,
+                    timeframe: tf,
+                    priority: 'background',
+                    options: { limit: 2000 }
+                });
+            }
+        }
+    }
+
+    /**
+     * Get current sync state (for UI display).
+     */
+    getState(): SyncState {
+        return { ...this.state };
+    }
+
+    /**
+     * Subscribe to state changes.
+     */
+    subscribe(listener: SyncStateListener): () => void {
+        this.listeners.add(listener);
+        // Immediately call with current state
+        listener(this.getState());
+        // Return unsubscribe function
+        return () => this.listeners.delete(listener);
+    }
+
+    /**
+     * Clear the queue and reset state.
+     */
+    reset(): void {
+        this.queue = [];
+        this.updateState({
+            status: 'idle',
+            activeTask: null,
+            queueLength: 0,
+            completedTasks: 0,
+            totalTasks: 0,
+            error: null
+        });
+    }
+
+    // ===========================================================================
+    // Private Methods
+    // ===========================================================================
+
+    private getPriorityValue(priority: SyncPriority): number {
+        switch (priority) {
+            case 'realtime': return 3;
+            case 'high': return 2;
+            case 'background': return 1;
+        }
+    }
+
+    private updateState(partial: Partial<SyncState>): void {
+        this.state = { ...this.state, ...partial };
+        this.notifyListeners();
+    }
+
+    private notifyListeners(): void {
+        const state = this.getState();
+        this.listeners.forEach(listener => listener(state));
+    }
+
+    private async processQueue(): Promise<void> {
+        if (this.isProcessing || this.queue.length === 0) return;
+
+        this.isProcessing = true;
+        this.updateState({ status: 'syncing' });
+
+        while (this.queue.length > 0) {
+            const task = this.queue.shift()!;
+            this.updateState({
+                activeTask: task,
+                queueLength: this.queue.length
+            });
+
+            try {
+                console.log(`SyncManager: Processing ${task.symbol} (${task.timeframe}) [${task.priority}]`);
+                await this.service.fetchHistory(task.symbol, task.timeframe, task.options || { limit: 2000 });
+
+                this.updateState({
+                    completedTasks: this.state.completedTasks + 1,
+                    lastSync: new Date(),
+                    error: null
+                });
+
+                // Throttle between tasks
+                if (this.queue.length > 0) {
+                    await new Promise(resolve => setTimeout(resolve, this.throttleMs));
+                }
+
+            } catch (error) {
+                console.error(`SyncManager: Error syncing ${task.symbol} (${task.timeframe}):`, error);
+                this.updateState({
+                    error: error instanceof Error ? error.message : 'Unknown error'
+                });
+                // Don't stop on error, continue with next task
+            }
+        }
+
+        this.isProcessing = false;
+        this.updateState({
+            status: 'idle',
+            activeTask: null,
+            queueLength: 0
+        });
+
+        console.log('SyncManager: Queue empty, idle.');
+    }
+}
+
+// =============================================================================
+// Singleton Instance
+// =============================================================================
+
+let syncManagerInstance: SyncManager | null = null;
+
+export const getSyncManager = (): SyncManager => {
+    if (!syncManagerInstance) {
+        syncManagerInstance = new SyncManager();
+    }
+    return syncManagerInstance;
+};

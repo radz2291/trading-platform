@@ -3,6 +3,7 @@ import { Candle, Timeframe, Asset } from '../types';
 import { metaApiService } from '../services/MetaApiService';
 import { META_API_CONFIG } from '../config';
 import { db } from '../services/DatabaseService';
+import { getSyncManager } from '../services/SyncManager';
 
 // =============================================================================
 // Types
@@ -114,6 +115,13 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const setSymbol = useCallback((currentSymbol: string) => {
         setState(prev => ({ ...prev, currentSymbol }));
+        // Prioritize this symbol in the sync queue (realtime priority)
+        getSyncManager().prioritize(currentSymbol);
+        getSyncManager().enqueue({
+            symbol: currentSymbol,
+            timeframe: state.currentTimeframe,
+            priority: 'realtime'
+        });
         loadHistory(currentSymbol, state.currentTimeframe);
     }, [loadHistory, state.currentTimeframe]);
 

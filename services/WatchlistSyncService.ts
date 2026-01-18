@@ -1,3 +1,7 @@
+/**
+ * @deprecated Use SyncManager instead. This service uses blind polling.
+ * Will be removed in a future version.
+ */
 import { MetaApiService } from './MetaApiService';
 import { Timeframe } from '../types';
 
@@ -40,7 +44,7 @@ export class WatchlistSyncService {
                 try {
                     // Check if we already have it in DB (optimized check would go here)
                     // For now, we rely on fetchHistory's internal DB check which is fast
-                    await this.service.fetchHistory(symbol, tf, 1000);
+                    await this.service.fetchHistory(symbol, tf, { limit: 1000 });
 
                     completed++;
                     this.onProgress(Math.round((completed / totalTasks) * 100));

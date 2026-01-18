@@ -1,7 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { metaApiService } from '../services/MetaApiService';
-import { META_API_CONFIG } from '../config';
-import { WatchlistSyncService } from '../services/WatchlistSyncService';
+import { getSyncManager, SyncState } from '../services/SyncManager';
 import { Asset } from '../types';
 
 // =============================================================================
@@ -12,8 +10,10 @@ interface WatchlistContextType {
     watchlist: string[];
     addToWatchlist: (symbolId: string) => void;
     removeFromWatchlist: (symbolId: string) => void;
-    syncProgress: number;
+    syncState: SyncState;
     startSync: (availableAssets: Asset[]) => void;
+    // Convenience accessor for progress (0-100)
+    syncProgress: number;
 }
 
 // =============================================================================
@@ -28,49 +28,47 @@ const WatchlistContext = createContext<WatchlistContextType | undefined>(undefin
 
 export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [watchlist, setWatchlist] = useState<string[]>(['EURUSD']);
-    const [syncProgress, setSyncProgress] = useState(0);
-    const syncServiceRef = React.useRef<WatchlistSyncService | null>(null);
+    const [syncState, setSyncState] = useState<SyncState>(() => getSyncManager().getState());
+
+    // Subscribe to SyncManager state changes
+    useEffect(() => {
+        const unsubscribe = getSyncManager().subscribe(setSyncState);
+        return unsubscribe;
+    }, []);
 
     const addToWatchlist = useCallback((symbolId: string) => {
         setWatchlist(prev => {
             if (prev.includes(symbolId)) return prev;
             const newList = [...prev, symbolId];
-            syncServiceRef.current?.updateWatchlist(newList);
+            // Enqueue new symbol for background sync
+            getSyncManager().enqueueWatchlist([symbolId], ['1h', '15m']);
             return newList;
         });
     }, []);
 
     const removeFromWatchlist = useCallback((symbolId: string) => {
-        setWatchlist(prev => {
-            const newList = prev.filter(id => id !== symbolId);
-            syncServiceRef.current?.updateWatchlist(newList);
-            return newList;
-        });
+        setWatchlist(prev => prev.filter(id => id !== symbolId));
     }, []);
 
     const startSync = useCallback((availableAssets: Asset[]) => {
-        if (syncServiceRef.current) return; // Already initialized
-
-        const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-        syncServiceRef.current = new WatchlistSyncService(
-            service,
-            watchlist,
-            ['1h', '15m'],
-            setSyncProgress
-        );
-
-        if (availableAssets.length > 0) {
-            syncServiceRef.current.startSync();
-        }
+        if (availableAssets.length === 0) return;
+        // Enqueue entire watchlist for background sync
+        getSyncManager().enqueueWatchlist(watchlist, ['1h', '15m']);
     }, [watchlist]);
+
+    // Compute progress percentage from syncState
+    const syncProgress = syncState.totalTasks > 0
+        ? Math.round((syncState.completedTasks / syncState.totalTasks) * 100)
+        : (syncState.status === 'idle' ? 100 : 0);
 
     const value = React.useMemo(() => ({
         watchlist,
         addToWatchlist,
         removeFromWatchlist,
-        syncProgress,
+        syncState,
         startSync,
-    }), [watchlist, addToWatchlist, removeFromWatchlist, syncProgress, startSync]);
+        syncProgress,
+    }), [watchlist, addToWatchlist, removeFromWatchlist, syncState, startSync, syncProgress]);
 
     return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;
 };
@@ -84,3 +82,4 @@ export const useWatchlist = () => {
     if (!context) throw new Error('useWatchlist must be used within a WatchlistProvider');
     return context;
 };
+

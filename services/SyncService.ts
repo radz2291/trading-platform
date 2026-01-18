@@ -1,3 +1,7 @@
+/**
+ * @deprecated Use SyncManager instead. This service uses blind polling.
+ * Will be removed in a future version.
+ */
 import { MetaApiService } from './MetaApiService';
 import { Timeframe } from '../types';
 
@@ -30,7 +34,7 @@ export class BackgroundSyncService {
             for (const tf of this.timeframes) {
                 try {
                     console.log(`SyncEngine: Pre-fetching ${symbol} (${tf})...`);
-                    await this.service.fetchHistory(symbol, tf, 2000);
+                    await this.service.fetchHistory(symbol, tf, { limit: 2000 });
 
                     // Wait between calls to avoid hitting MetaAPI rate limits
                     await new Promise(resolve => setTimeout(resolve, this.intervalMs));
