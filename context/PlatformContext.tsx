@@ -14,7 +14,8 @@ interface PlatformContextType {
   stepReplay: () => void;
   setDrawingTool: (tool: any) => void;
   loadHistory: (symbol: string, tf: Timeframe) => Promise<void>;
-  downloadData: (symbol: string, tf: Timeframe) => Promise<void>;
+  downloadData: (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => Promise<void>;
+  clearData: (symbol?: string) => Promise<void>;
   addToWatchlist: (symbolId: string) => void;
   removeFromWatchlist: (symbolId: string) => void;
 }
@@ -24,6 +25,7 @@ const PlatformContext = createContext<PlatformContextType | undefined>(undefined
 import { metaApiService } from '../services/MetaApiService';
 import { META_API_CONFIG } from '../config';
 import { WatchlistSyncService } from '../services/WatchlistSyncService';
+import { db } from '../services/DatabaseService';
 
 export const PlatformProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState & { history: Candle[]; isLoading: boolean }>({
@@ -53,7 +55,7 @@ export const PlatformProvider: React.FC<{ children: ReactNode }> = ({ children }
     setState(prev => ({ ...prev, isLoading: true }));
     try {
       const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-      const data = await service.fetchHistory(symbol, tf, 2000);
+      const data = await service.fetchHistory(symbol, tf, { limit: 2000 });
       setState(prev => ({
         ...prev,
         history: data,
@@ -66,13 +68,26 @@ export const PlatformProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
   };
 
-  const downloadData = async (symbol: string, tf: Timeframe) => {
+  const downloadData = async (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => {
     try {
       const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-      await service.fetchHistory(symbol, tf, 2000);
+      await service.fetchHistory(symbol, tf, options || { limit: 2000 });
     } catch (error) {
       console.error(`Failed to download data for ${symbol} ${tf}:`, error);
       throw error;
+    }
+  };
+
+  const clearData = async (symbol?: string) => {
+    await db.clearCache(symbol);
+    // If we cleared the current symbol, reset the graph to empty instead of auto-refetching
+    // This allows the user to see that the data is genuinely gone.
+    if (!symbol || symbol === state.currentSymbol) {
+      setState(prev => ({
+        ...prev,
+        history: [],
+        replayIndex: 0
+      }));
     }
   };
 
@@ -208,6 +223,7 @@ export const PlatformProvider: React.FC<{ children: ReactNode }> = ({ children }
     setDrawingTool,
     loadHistory,
     downloadData,
+    clearData,
     addToWatchlist,
     removeFromWatchlist
   }), [state, setSymbol, setTimeframe, toggleReplay, toggleIndicator, setPlayPause, stepReplay, setDrawingTool, loadHistory, addToWatchlist, removeFromWatchlist]);

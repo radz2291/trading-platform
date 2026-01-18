@@ -5,7 +5,7 @@ import { Navigation } from './ui/Navigation';
 import TradePanel from './TradePanel';
 import StatsWidget from './StatsWidget';
 import DataReadinessHub from './DataReadinessHub';
-import { usePlatform } from '../context/PlatformContext';
+import { useData } from '../context';
 
 interface SidebarProps {
     activeTab: 'chart' | 'trade' | 'stats' | 'data';
@@ -15,7 +15,7 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, currentAsset }) => {
-    const { state } = usePlatform();
+    const { state } = useData();
 
     const stats = {
         winRate: 0.685,
@@ -44,7 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, cur
                 {activeTab === 'trade' || (isMobile === false && activeTab === 'chart') ? (
                     <SidebarSection title="Order Details">
                         <TradePanel
-                            balance={state.paperBalance}
+                            balance={52450.25}
                             currentPrice={currentAsset.price}
                             onTrade={(params) => alert(`${params.type} Order Submitted`)}
                         />
@@ -63,7 +63,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, cur
                 <div className="h-14 border-t border-white/5 mica shrink-0 px-2 mt-auto">
                     <Navigation
                         variant="sidebar"
-                        activeTab={activeTab === 'chart' ? 'trade' : activeTab}
+                        activeTab={activeTab === 'chart' ? 'trade' : activeTab as 'trade' | 'stats' | 'data'}
                         onTabChange={onTabChange}
                     />
                 </div>

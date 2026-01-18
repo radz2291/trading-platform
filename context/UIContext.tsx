@@ -1,0 +1,125 @@
+import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { IndicatorType, DrawingTool } from '../types';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+interface UIState {
+    isReplayMode: boolean;
+    replayIndex: number;
+    replaySpeed: number;
+    isPlaying: boolean;
+    activeIndicators: IndicatorType[];
+    activeDrawingTool: DrawingTool;
+}
+
+interface UIContextType {
+    state: UIState;
+    toggleReplay: () => void;
+    toggleIndicator: (id: IndicatorType) => void;
+    setPlayPause: (isPlaying: boolean) => void;
+    stepReplay: () => void;
+    setDrawingTool: (tool: DrawingTool) => void;
+    setReplayIndex: (index: number) => void;
+}
+
+// =============================================================================
+// Context
+// =============================================================================
+
+const UIContext = createContext<UIContextType | undefined>(undefined);
+
+// =============================================================================
+// Provider
+// =============================================================================
+
+export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number }> = ({
+    children,
+    historyLength = 0
+}) => {
+    const [state, setState] = useState<UIState>({
+        isReplayMode: false,
+        replayIndex: 0,
+        replaySpeed: 1,
+        isPlaying: false,
+        activeIndicators: [],
+        activeDrawingTool: 'cursor',
+    });
+
+    const timerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+    const toggleReplay = useCallback(() => {
+        setState(prev => ({
+            ...prev,
+            isReplayMode: !prev.isReplayMode,
+            isPlaying: false,
+            replayIndex: prev.isReplayMode ? 0 : Math.max(0, historyLength - 100)
+        }));
+    }, [historyLength]);
+
+    const toggleIndicator = useCallback((id: IndicatorType) => {
+        setState(prev => ({
+            ...prev,
+            activeIndicators: prev.activeIndicators.includes(id)
+                ? prev.activeIndicators.filter(i => i !== id)
+                : [...prev.activeIndicators, id]
+        }));
+    }, []);
+
+    const setPlayPause = useCallback((isPlaying: boolean) => {
+        setState(prev => ({ ...prev, isPlaying }));
+    }, []);
+
+    const stepReplay = useCallback(() => {
+        setState(prev => {
+            if (prev.replayIndex < historyLength) {
+                return { ...prev, replayIndex: prev.replayIndex + 1 };
+            }
+            return { ...prev, isPlaying: false };
+        });
+    }, [historyLength]);
+
+    const setDrawingTool = useCallback((activeDrawingTool: DrawingTool) => {
+        setState(prev => ({ ...prev, activeDrawingTool }));
+    }, []);
+
+    const setReplayIndex = useCallback((index: number) => {
+        setState(prev => ({ ...prev, replayIndex: index }));
+    }, []);
+
+    // Playback Effect
+    React.useEffect(() => {
+        if (state.isPlaying && state.isReplayMode) {
+            const interval = 1000 / state.replaySpeed;
+            timerRef.current = setInterval(() => {
+                stepReplay();
+            }, interval);
+        } else {
+            if (timerRef.current) clearInterval(timerRef.current);
+        }
+        return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    }, [state.isPlaying, state.isReplayMode, state.replaySpeed, stepReplay]);
+
+    const value = React.useMemo(() => ({
+        state,
+        toggleReplay,
+        toggleIndicator,
+        setPlayPause,
+        stepReplay,
+        setDrawingTool,
+        setReplayIndex,
+    }), [state, toggleReplay, toggleIndicator, setPlayPause, stepReplay, setDrawingTool, setReplayIndex]);
+
+    return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
+};
+
+// =============================================================================
+// Hook
+// =============================================================================
+
+export const useUI = () => {
+    const context = useContext(UIContext);
+    if (!context) throw new Error('useUI must be used within a UIProvider');
+    return context;
+};

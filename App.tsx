@@ -1,19 +1,19 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Timeframe } from './types';
-import { fetchMarketData } from './services/mockData';
 import TradingViewChart from './components/TradingViewChart';
 import ReplayControls from './components/ReplayControls';
 import DrawingToolbar from './components/DrawingToolbar';
 import Layout from './components/Layout';
 import Sidebar from './components/Sidebar';
 import { Navigation } from './components/ui/Navigation';
-import { PlatformProvider, usePlatform } from './context/PlatformContext';
-
-const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
+import { CombinedProvider, useData, useUI, useWatchlist, TIMEFRAMES } from './context';
 
 const AppContent: React.FC = () => {
-  const { state, setSymbol, setTimeframe, toggleReplay, setPlayPause, stepReplay, setDrawingTool } = usePlatform();
+  const { state: dataState, setSymbol, setTimeframe } = useData();
+  const { state: uiState, toggleReplay, setPlayPause, stepReplay, setDrawingTool } = useUI();
+  const { watchlist } = useWatchlist();
+
   const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'stats' | 'data'>('chart');
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
@@ -31,15 +31,15 @@ const AppContent: React.FC = () => {
   }, []);
 
   const visibleCandles = useMemo(() => {
-    if (!state.isReplayMode) return state.history;
-    return state.history.slice(0, state.replayIndex);
-  }, [state.history, state.isReplayMode, state.replayIndex]);
+    if (!uiState.isReplayMode) return dataState.history;
+    return dataState.history.slice(0, uiState.replayIndex);
+  }, [dataState.history, uiState.isReplayMode, uiState.replayIndex]);
 
   const currentAsset = useMemo(() => {
-    return state.availableAssets.find(a => a.id === state.currentSymbol) ||
-      state.availableAssets[0] ||
+    return dataState.availableAssets.find(a => a.id === dataState.currentSymbol) ||
+      dataState.availableAssets[0] ||
       { id: 'EURUSD', name: 'Euro / US Dollar', symbol: 'EURUSD', price: 0, change: 0 };
-  }, [state.currentSymbol, state.availableAssets]);
+  }, [dataState.currentSymbol, dataState.availableAssets]);
 
   const railBtnClass = (isActive: boolean) =>
     `px-2.5 py-1 rounded text-[12px] font-semibold transition-all shrink-0 flex items-center justify-center gap-1.5 ${isActive ? 'bg-white/10 text-white' : 'text-[#8E8E93] hover:text-white hover:bg-white/5'
@@ -73,28 +73,28 @@ const AppContent: React.FC = () => {
             <div className="relative">
               <button
                 onClick={() => setActiveMenu(activeMenu === 'symbol' ? null : 'symbol')}
-                disabled={state.isAssetsLoading}
+                disabled={dataState.isAssetsLoading}
                 className="flex items-center gap-2 hover:bg-white/5 px-2 py-1 rounded transition-colors group disabled:opacity-50"
               >
                 <div className="flex flex-col items-start leading-none">
                   <span className="text-[14px] font-bold text-white shrink-0">
-                    {state.isAssetsLoading ? 'Discovering...' : currentAsset.symbol}
+                    {dataState.isAssetsLoading ? 'Discovering...' : currentAsset.symbol}
                   </span>
-                  {!state.isAssetsLoading && (
+                  {!dataState.isAssetsLoading && (
                     <span className="text-[10px] text-white/40 font-medium">Market Active</span>
                   )}
                 </div>
-                {!state.isAssetsLoading && (
+                {!dataState.isAssetsLoading && (
                   <svg className={`w-3 h-3 text-white/20 group-hover:text-white/60 transition-transform ${activeMenu === 'symbol' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
                 )}
               </button>
               {activeMenu === 'symbol' && (
                 <div className="absolute top-11 left-0 w-48 mica border border-white/10 rounded-xl shadow-2xl py-1.5 z-[200] max-h-96 overflow-y-auto no-scrollbar">
                   <div className="px-3 py-1 mb-1 border-b border-white/5">
-                    <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Watchlist ({state.watchlist.length})</span>
+                    <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Watchlist ({watchlist.length})</span>
                   </div>
-                  {state.availableAssets
-                    .filter(asset => state.watchlist.includes(asset.id))
+                  {dataState.availableAssets
+                    .filter(asset => watchlist.includes(asset.id))
                     .length === 0 ? (
                     <div className="px-3 py-4 text-center">
                       <span className="text-[10px] text-white/40 block mb-2">No symbols ready</span>
@@ -106,10 +106,10 @@ const AppContent: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    state.availableAssets
-                      .filter(asset => state.watchlist.includes(asset.id))
+                    dataState.availableAssets
+                      .filter(asset => watchlist.includes(asset.id))
                       .map(asset => (
-                        <button key={asset.id} onClick={() => { setSymbol(asset.id); setActiveMenu(null); }} className={`w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 ${state.currentSymbol === asset.id ? 'bg-[#C1B4FF]/10 text-[#C1B4FF]' : 'text-white/70 hover:text-white'}`}>
+                        <button key={asset.id} onClick={() => { setSymbol(asset.id); setActiveMenu(null); }} className={`w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 ${dataState.currentSymbol === asset.id ? 'bg-[#C1B4FF]/10 text-[#C1B4FF]' : 'text-white/70 hover:text-white'}`}>
                           <span className="text-[11px] font-bold uppercase tracking-tight">{asset.symbol}</span>
                           <span className="text-[10px] text-white/30">{asset.name}</span>
                         </button>
@@ -121,7 +121,7 @@ const AppContent: React.FC = () => {
             <div className="h-4 w-[1px] bg-white/10 mx-1 shrink-0" />
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar px-1 h-full">
               {TIMEFRAMES.map(tf => (
-                <button key={tf} onClick={() => setTimeframe(tf)} className={railBtnClass(state.currentTimeframe === tf)}>{tf}</button>
+                <button key={tf} onClick={() => setTimeframe(tf)} className={railBtnClass(dataState.currentTimeframe === tf)}>{tf}</button>
               ))}
             </div>
           </div>
@@ -130,7 +130,7 @@ const AppContent: React.FC = () => {
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
               <span className="hidden sm:inline">Tools</span>
             </button>
-            <button onClick={() => toggleReplay()} className={railBtnClass(state.isReplayMode)}>
+            <button onClick={() => toggleReplay()} className={railBtnClass(uiState.isReplayMode)}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
               <span className="hidden sm:inline">Replay</span>
             </button>
@@ -138,11 +138,11 @@ const AppContent: React.FC = () => {
         </div>
 
         <div className="flex-1 min-h-0 relative" onClick={() => setActiveMenu(null)}>
-          <TradingViewChart data={visibleCandles} symbol={state.currentSymbol} activeIndicators={state.activeIndicators} />
-          {isDrawingToolbarVisible && <DrawingToolbar activeTool={state.activeDrawingTool} onSelectTool={setDrawingTool} />}
-          {state.isReplayMode && (
+          <TradingViewChart data={visibleCandles} symbol={dataState.currentSymbol} activeIndicators={uiState.activeIndicators} />
+          {isDrawingToolbarVisible && <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />}
+          {uiState.isReplayMode && (
             <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30">
-              <ReplayControls isPlaying={state.isPlaying} onPlayPause={() => setPlayPause(!state.isPlaying)} onStep={stepReplay} onStop={() => toggleReplay()} />
+              <ReplayControls isPlaying={uiState.isPlaying} onPlayPause={() => setPlayPause(!uiState.isPlaying)} onStep={stepReplay} onStop={() => toggleReplay()} />
             </div>
           )}
         </div>
@@ -152,9 +152,10 @@ const AppContent: React.FC = () => {
 };
 
 const App: React.FC = () => (
-  <PlatformProvider>
+  <CombinedProvider>
     <AppContent />
-  </PlatformProvider>
+  </CombinedProvider>
 );
 
 export default App;
+

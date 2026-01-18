@@ -21,6 +21,9 @@ export class AraDatabase extends Dexie {
         this.version(1).stores({
             candles: '++id, [symbol+timeframe], time' // Compound index for fast lookups
         });
+        this.version(2).stores({
+            candles: '++id, symbol, [symbol+timeframe], time' // Added symbol index for deletions
+        });
     }
 
     async saveCandles(symbol: string, timeframe: string, candles: Candle[]) {
@@ -56,8 +59,21 @@ export class AraDatabase extends Dexie {
             }));
     }
 
+    /**
+     * Clears cached candles for a specific symbol, or entire DB if no symbol provided.
+     */
+    async clearCache(symbol?: string) {
+        if (symbol) {
+            // Use filter to delete which works even if 'symbol' index is not yet fully applied/upgraded in all user browsers
+            await this.candles.filter(c => c.symbol === symbol).delete();
+        } else {
+            await this.candles.clear();
+        }
+    }
+
+    // Keep for backward compatibility if needed, or deprecate
     async clearSymbol(symbol: string) {
-        await this.candles.where('symbol').equals(symbol).delete();
+        await this.clearCache(symbol);
     }
 
     async getSymbolStats(symbol: string): Promise<Record<string, { count: number; start: number; end: number }>> {

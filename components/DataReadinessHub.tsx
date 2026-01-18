@@ -1,26 +1,36 @@
 import React, { useState } from 'react';
-import { usePlatform, TIMEFRAMES } from '../context/PlatformContext';
+import { useData, useWatchlist, TIMEFRAMES } from '../context';
 import { SidebarSection } from './ui/DataDisplay';
 import { db } from '../services/DatabaseService';
 import { Timeframe } from '../types';
 
+const SYNC_OPTIONS = [
+    { label: 'Last 2k Candles', value: { limit: 2000 } },
+    { label: 'Last 10k Candles', value: { limit: 10000 } },
+    { label: 'Last Month', value: { start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), limit: undefined } },
+    { label: 'Last 3 Months', value: { start: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000), limit: undefined } },
+    { label: 'Full History', value: { start: new Date(0), limit: undefined } }
+];
+
 const DataReadinessHub: React.FC = () => {
-    const { state, addToWatchlist, removeFromWatchlist, downloadData } = usePlatform();
+    const { state, downloadData, clearData } = useData();
+    const { watchlist, addToWatchlist, removeFromWatchlist, syncProgress } = useWatchlist();
     const [searchQuery, setSearchQuery] = useState('');
     const [isAdding, setIsAdding] = useState(false);
     const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
-    // Cache stats for all symbols to prevent stale data flashes when switching
     const [allSymbolStats, setAllSymbolStats] = useState<Record<string, Record<string, { count: number; start: number; end: number }>>>({});
     const [loadingTfs, setLoadingTfs] = useState<Record<string, boolean>>({});
+    const [syncConfig, setSyncConfig] = useState(SYNC_OPTIONS[0]);
+    const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
     const filteredAssets = state.availableAssets.filter(asset =>
         asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !state.watchlist.includes(asset.id)
+        !watchlist.includes(asset.id)
     );
 
     const syncStatusColor = (symbol: string) => {
-        if (state.syncProgress === 100) return 'text-[#10b981]';
-        if (state.syncProgress > 0) return 'text-yellow-400 animate-pulse';
+        if (syncProgress === 100) return 'text-[#10b981]';
+        if (syncProgress > 0) return 'text-yellow-400 animate-pulse';
         return 'text-white/20';
     };
 
@@ -38,19 +48,30 @@ const DataReadinessHub: React.FC = () => {
             return;
         }
         setExpandedSymbol(symbolId);
-        // Always fetch to ensure fresh data, but UI will show cached if available
         await fetchStats(symbolId);
     };
 
     const handleManualSync = async (symbolId: string, tf: Timeframe) => {
         setLoadingTfs(prev => ({ ...prev, [`${symbolId}-${tf}`]: true }));
         try {
-            await downloadData(symbolId, tf);
+            await downloadData(symbolId, tf, syncConfig.value);
             await fetchStats(symbolId);
         } catch (error) {
             console.error(error);
         } finally {
             setLoadingTfs(prev => ({ ...prev, [`${symbolId}-${tf}`]: false }));
+        }
+    };
+
+    const handleClearCache = async (symbolId: string) => {
+        if (confirmDelete === symbolId) {
+            await clearData(symbolId);
+            await fetchStats(symbolId);
+            setConfirmDelete(null);
+        } else {
+            setConfirmDelete(symbolId);
+            // Auto-cancel after 3 seconds
+            setTimeout(() => setConfirmDelete(null), 3000);
         }
     };
 
@@ -61,12 +82,13 @@ const DataReadinessHub: React.FC = () => {
     return (
         <div className="flex flex-col gap-4">
             {/* Watchlist Section */}
-            <SidebarSection title={`Watchlist (${state.watchlist.length})`}>
+            <SidebarSection title={`Watchlist (${watchlist.length})`}>
                 <div className="flex flex-col gap-1.5">
-                    {state.watchlist.map(symbolId => {
+                    {watchlist.map(symbolId => {
                         const asset = state.availableAssets.find(a => a.id === symbolId) || { symbol: symbolId, name: 'Unknown' };
                         const isExpanded = expandedSymbol === symbolId;
                         const symbolStats = allSymbolStats[symbolId] || {};
+                        const isconfirming = confirmDelete === symbolId;
 
                         return (
                             <div key={symbolId} className="flex flex-col bg-white/5 rounded overflow-hidden transition-colors">
@@ -84,18 +106,43 @@ const DataReadinessHub: React.FC = () => {
                                             <div className="text-[9px] text-white/40">{asset.name}</div>
                                         </div>
                                     </div>
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); removeFromWatchlist(symbolId); }}
-                                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white/10 rounded text-white/40 hover:text-red-400 transition-all"
-                                    >
-                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                                    </button>
+                                    <div className="flex items-center gap-1 opacity-100 transition-opacity">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); handleClearCache(symbolId); }}
+                                            className={`p-1 rounded transition-all ${isconfirming ? 'bg-red-500 text-white' : 'hover:bg-white/10 text-white/40 hover:text-red-400 opacity-0 group-hover:opacity-100'}`}
+                                            title="Clear Cache"
+                                        >
+                                            {isconfirming ? (
+                                                <span className="text-[8px] font-bold px-1">CONFIRM</span>
+                                            ) : (
+                                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                            )}
+                                        </button>
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); removeFromWatchlist(symbolId); }}
+                                            className="p-1 hover:bg-white/10 rounded text-white/40 hover:text-red-400 opacity-0 group-hover:opacity-100"
+                                            title="Remove from Watchlist"
+                                        >
+                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                                        </button>
+                                    </div>
                                 </div>
 
                                 {/* Data Inspector Details */}
                                 {isExpanded && (
                                     <div className="bg-black/20 p-2 border-t border-white/5">
-                                        <div className="text-[9px] font-bold text-white/30 uppercase tracking-widest mb-1.5">Data Inspector</div>
+                                        <div className="flex items-center justify-between mb-2">
+                                            <div className="text-[9px] font-bold text-white/30 uppercase tracking-widest">Data Inspector</div>
+                                            <select
+                                                className="bg-black border border-white/10 rounded text-[9px] text-white/70 px-1 py-0.5 focus:outline-none"
+                                                value={syncConfig.label}
+                                                onChange={(e) => setSyncConfig(SYNC_OPTIONS.find(o => o.label === e.target.value) || SYNC_OPTIONS[0])}
+                                            >
+                                                {SYNC_OPTIONS.map(opt => (
+                                                    <option key={opt.label} value={opt.label}>{opt.label}</option>
+                                                ))}
+                                            </select>
+                                        </div>
                                         <div className="grid grid-cols-3 gap-1 mb-1 text-[8px] text-white/30 uppercase">
                                             <div>TF</div>
                                             <div>Count</div>
@@ -109,19 +156,21 @@ const DataReadinessHub: React.FC = () => {
                                                 <div key={tf} className="grid grid-cols-3 gap-1 text-[9px] text-white/70 py-0.5 border-b border-white/5 last:border-0 items-center h-6">
                                                     <div className="font-mono">{tf}</div>
                                                     <div className="font-mono text-[#C1B4FF]">{stat ? stat.count : '-'}</div>
-                                                    <div className="text-right flex items-center justify-end">
+                                                    <div className="text-right flex items-center justify-end gap-2">
                                                         {isLoading ? (
                                                             <svg className="animate-spin h-3 w-3 text-[#C1B4FF]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                                        ) : stat ? (
-                                                            <span className="text-white/50 text-[8px]">{formatDate(stat.start)} - {formatDate(stat.end)}</span>
                                                         ) : (
-                                                            <button
-                                                                onClick={(e) => { e.stopPropagation(); handleManualSync(symbolId, tf); }}
-                                                                className="text-white/30 hover:text-[#C1B4FF] flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded transition-colors"
-                                                            >
-                                                                <span className="text-[8px]">Sync</span>
-                                                                <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                                                            </button>
+                                                            <>
+                                                                {stat && <span className="text-white/50 text-[8px] mr-auto">{formatDate(stat.start)} - {formatDate(stat.end)}</span>}
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); handleManualSync(symbolId, tf); }}
+                                                                    className="text-white/30 hover:text-[#C1B4FF] flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded transition-colors"
+                                                                    title={`Sync ${syncConfig.label}`}
+                                                                >
+                                                                    <span className="text-[8px]">Sync</span>
+                                                                    <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                                                                </button>
+                                                            </>
                                                         )}
                                                     </div>
                                                 </div>
@@ -175,16 +224,16 @@ const DataReadinessHub: React.FC = () => {
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] text-white/60">Progress</span>
-                        <span className="text-[10px] font-bold text-[#C1B4FF]">{state.syncProgress}%</span>
+                        <span className="text-[10px] font-bold text-[#C1B4FF]">{syncProgress}%</span>
                     </div>
                     <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
                         <div
                             className="h-full bg-[#C1B4FF] transition-all duration-500 ease-out"
-                            style={{ width: `${state.syncProgress}%` }}
+                            style={{ width: `${syncProgress}%` }}
                         />
                     </div>
                     <div className="text-[9px] text-white/40 mt-1">
-                        {state.syncProgress < 100 ? 'Syncing watchlist data...' : 'All watchlist data is up to date.'}
+                        {syncProgress < 100 ? 'Syncing watchlist data...' : 'All watchlist data is up to date.'}
                     </div>
                 </div>
             </SidebarSection>
@@ -193,7 +242,7 @@ const DataReadinessHub: React.FC = () => {
             <SidebarSection title="Storage Health">
                 <div className="grid grid-cols-2 gap-2">
                     <div className="bg-white/5 rounded p-2 flex flex-col items-center">
-                        <span className="text-[14px] font-bold text-white">{(state.watchlist.length * 7 * 2000 / 1000).toFixed(1)}k</span>
+                        <span className="text-[14px] font-bold text-white">{(watchlist.length * 7 * 2000 / 1000).toFixed(1)}k</span>
                         <span className="text-[9px] text-white/40">Candles</span>
                     </div>
                     <div className="bg-white/5 rounded p-2 flex flex-col items-center">

@@ -2,6 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Candle, IndicatorType } from '../types';
+import { theme } from '../config/theme';
 
 interface TradingViewChartProps {
   data: Candle[];
@@ -23,19 +24,19 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
       width: container.clientWidth,
       height: container.clientHeight,
       layout: {
-        background: { type: ColorType.Solid, color: '#000000' },
-        textColor: '#8E8E93',
-        fontSize: 11,
-        fontFamily: 'Inter, sans-serif',
+        background: { type: ColorType.Solid, color: theme.chart.background },
+        textColor: theme.chart.textColor,
+        fontSize: theme.chart.fontSize,
+        fontFamily: theme.chart.fontFamily,
       },
       grid: {
-        vertLines: { visible: false },
-        horzLines: { color: 'rgba(255, 255, 255, 0.05)', style: 2 },
+        vertLines: theme.chart.grid.vertLines,
+        horzLines: theme.chart.grid.horzLines,
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: 'rgba(255, 255, 255, 0.2)', width: 1, labelVisible: false },
-        horzLine: { color: 'rgba(255, 255, 255, 0.2)', width: 1, labelVisible: true },
+        vertLine: { color: theme.chart.crosshair.lineColor, width: theme.chart.crosshair.lineWidth, labelVisible: false },
+        horzLine: { color: theme.chart.crosshair.lineColor, width: theme.chart.crosshair.lineWidth, labelVisible: true },
       },
       timeScale: {
         visible: false,
@@ -47,11 +48,11 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     });
 
     const candlestickSeries = chart.addCandlestickSeries({
-      upColor: '#10b981',
-      downColor: '#ef4444',
-      borderVisible: false,
-      wickUpColor: '#10b981',
-      wickDownColor: '#ef4444',
+      upColor: theme.chart.candles.upColor,
+      downColor: theme.chart.candles.downColor,
+      borderVisible: theme.chart.candles.borderVisible,
+      wickUpColor: theme.chart.candles.upColor,
+      wickDownColor: theme.chart.candles.downColor,
     });
 
     chartRef.current = chart;
@@ -90,17 +91,10 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
     indicatorSeriesRef.current.clear();
 
-    const colors: Record<IndicatorType, string> = {
-      'SMA_20': '#4ADE80',
-      'EMA_50': '#FACC15',
-      'EMA_200': '#F87171',
-      'VWAP': '#60A5FA'
-    };
-
     activeIndicators.forEach(type => {
       const period = parseInt(type.split('_')[1] || '20');
       const series = chartRef.current!.addLineSeries({
-        color: colors[type],
+        color: theme.indicators[type],
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -119,7 +113,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
   }, [activeIndicators, data]);
 
   return (
-    <div className="w-full h-full relative overflow-hidden bg-black">
+    <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>
       <div ref={chartContainerRef} className="w-full h-full" />
     </div>
   );

@@ -62,32 +62,39 @@ export class MetaApiService {
     /**
      * Fetches candles using Persistent DB first, then API.
      */
+    /**
+     * Fetches candles using Persistent DB first, then API.
+     * Supports fetching by count (limit) or date range (start).
+     */
     async fetchHistory(
         symbol: string,
         timeframe: Timeframe,
-        limit: number = 2000
+        options: { limit?: number; start?: Date } = { limit: 2000 }
     ): Promise<Candle[]> {
-        // 1. Try Local Database First
-        let localCandles = await db.getCandles(symbol, timeframe, limit);
+        const limit = options.limit || 2000;
 
-        if (localCandles.length >= limit) {
-            console.log(`MetaAPI: Returning ${localCandles.length} candles from Persistent DB for ${symbol} (${timeframe})`);
-            return localCandles;
+        // 1. Try Local Database First (only if not doing a deep historical sync)
+        if (!options.start) {
+            let localCandles = await db.getCandles(symbol, timeframe, limit);
+            if (localCandles.length >= limit) {
+                console.log(`MetaAPI: Returning ${localCandles.length} candles from Persistent DB for ${symbol} (${timeframe})`);
+                return localCandles;
+            }
+            console.log(`MetaAPI: Cache miss/incomplete (${localCandles.length}/${limit}). Fetching from API...`);
+        } else {
+            console.log(`MetaAPI: Deep sync requested from ${options.start.toISOString()}. Bypassing cache check for initial fetch.`);
         }
-
-        console.log(`MetaAPI: Cache miss/incomplete (${localCandles.length}/${limit}). Fetching from API...`);
 
         // 2. Connect to API if needed
         if (!this.account) await this.connect();
 
         let allCandles: Candle[] = [];
-        let lastStartTime: Date | undefined = undefined;
+        let lastStartTime: Date | undefined = undefined; // Start from latest
 
         try {
-            // If we have some local data, we could optimize by fetching only the missing gap.
-            // For simplicity in Phase 1, we fetch a full batch of 'limit' and update DB.
-            while (allCandles.length < limit) {
-                const fetchCount = Math.min(1000, limit - allCandles.length);
+            while (true) {
+                // Determine batch size - default 1000
+                const fetchCount = 1000;
                 const batch: any[] = await this.account.getHistoricalCandles(symbol, timeframe, lastStartTime, fetchCount);
 
                 if (!batch || batch.length === 0) break;
@@ -101,25 +108,35 @@ export class MetaApiService {
                     volume: c.tickVolume
                 }));
 
+                // Prepend batch (since we fetch backwards from latest)
                 allCandles = [...formattedBatch, ...allCandles];
+
+                // Update cursor for next batch (older)
                 lastStartTime = new Date(batch[0].time);
                 lastStartTime.setMilliseconds(lastStartTime.getMilliseconds() - 1);
 
-                if (batch.length < fetchCount) break;
+                // Stop conditions
+                if (options.limit && allCandles.length >= options.limit) break;
+                if (options.start && lastStartTime < options.start) break;
+                if (batch.length < fetchCount) break; // End of available history
             }
 
             const sortedCandles = allCandles.sort((a, b) => a.time - b.time);
 
-            // 3. Persist to DB for future "Instant" navigation
+            // 3. Persist to DB
             if (sortedCandles.length > 0) {
+                // If deep sync, we might have overlap, saveCandles handles upsert
                 await db.saveCandles(symbol, timeframe, sortedCandles);
                 console.log(`MetaAPI: Persisted ${sortedCandles.length} candles to local DB.`);
             }
 
-            return sortedCandles.length > 0 ? sortedCandles : localCandles;
+            // If we did a specific date fetch, we might return just what we found
+            // If it was a standard load, and we had local data, we merge (though saveCandles implicitly handles this for next load)
+            return sortedCandles;
         } catch (error) {
             console.error('MetaAPI Fetch Error:', error);
-            return localCandles;
+            // Fallback to whatever we have locally
+            return await db.getCandles(symbol, timeframe, limit);
         }
     }
 
