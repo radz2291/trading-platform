@@ -19,10 +19,15 @@ The platform currently treats "Data Acquisition" (Sync/Download) and "Data Consu
 *   **Observation:** `SyncManager.ts` emits global state (syncing, idle), but it does not emit "Data Mutated" events for specific symbol/timeframe pairs.
 *   **The Gap:** Even if we wanted to listen for updates, there is no granular event to say "EURUSD 1h just got 500 new candles."
 
-## 3. The "Stale UI" Impact
-This architecture creates a low-trust environment. A user clicks "Sync," sees the progress bar move, but sees no change on their chart. They are forced to refresh to "verify" the work they just did. This is the hallmark of a **Push-Only Architecture** missing its **Observer Layer**.
+### D. Bi-directional Reactivity (The Sync/Purge Loop)
+*   **Observation:** Current `clearData` implementation manually resets `history` if the symbol matches (`DataContext.tsx:L110`).
+*   **The Gap:** This is a manual "patch" rather than a system. If a user purges orphaned data or clears all cache from the Sidebar, the `DataContext` isn't watching those database events.
+*   **Importance:** For a professional terminal, the UI should be a **projection** of the Database. If data is deleted from the DB (by a purge tool, a clear button, or even a background maintenance task), the Chart should reflect that loss instantly.
 
-## 4. Recommended Shift: Reactive Data Flows
+## 3. The "State Lag" Impact
+This architecture creates a low-trust environment. A user clicks "Sync," sees the progress bar move, but sees no change on their chart. Conversely, they might click "Clear Cache," but see the candles still on their chart. This "State Lag" is the primary cause of the "I have to refresh to be sure" behavior.
+
+## 4. Recommended Shift: Observable Architecture
 To fix this, we must move from a "Fetch on Event" model to a "Observe the Truth" model.
 
 | Feature | Change | Technology |

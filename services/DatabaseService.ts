@@ -52,15 +52,26 @@ export class AraDatabase extends Dexie {
         await this.candles.bulkPut(cachedCandles);
     }
 
-    async getCandles(symbol: string, timeframe: string, limit: number = 2000): Promise<Candle[]> {
-        const results = await this.candles
+    async getCandles(symbol: string, timeframe: string, limit?: number): Promise<Candle[]> {
+        const collection = this.candles
             .where('[symbol+timeframe]')
             .equals([symbol, timeframe])
-            .reverse()
-            .limit(limit)
-            .toArray();
+            .reverse();
 
-        return results
+        // If limit is provided and > 0, apply it; otherwise fetch all
+        const results = limit && limit > 0
+            ? await collection.limit(limit).toArray()
+            : await collection.toArray();
+
+        // Deduplicate by timestamp (keep latest entry for each time)
+        // This handles cases where bulkPut creates duplicates due to auto-increment key
+        const deduped = new Map<number, CachedCandle>();
+        for (const candle of results) {
+            // Map will overwrite older entries, keeping the last one seen
+            deduped.set(candle.time, candle);
+        }
+
+        return Array.from(deduped.values())
             .sort((a, b) => a.time - b.time)
             .map(c => ({
                 time: c.time,

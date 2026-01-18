@@ -4,7 +4,7 @@ import { metaApiService } from '../services/MetaApiService';
 import { META_API_CONFIG } from '../config';
 import { db } from '../services/DatabaseService';
 import { getSyncManager } from '../services/SyncManager';
-import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, STORAGE_KEYS } from '../config/defaults';
+import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, DEFAULT_CANDLE_LIMIT, STORAGE_KEYS } from '../config/defaults';
 
 // =============================================================================
 // Types
@@ -13,6 +13,7 @@ import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, STORAGE_KEYS } from '../config/defau
 interface DataState {
     currentSymbol: string;
     currentTimeframe: Timeframe;
+    chartCandleLimit: number; // Configurable limit for history display
     history: Candle[];
     isLoading: boolean;
     availableAssets: Asset[];
@@ -24,9 +25,11 @@ interface DataContextType {
     state: DataState;
     setSymbol: (symbol: string) => void;
     setTimeframe: (tf: Timeframe) => void;
+    setChartLimit: (limit: number) => void;
     loadHistory: (symbol: string, tf: Timeframe) => Promise<void>;
     downloadData: (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => Promise<void>;
     clearData: (symbol?: string) => Promise<void>;
+    purgeOrphanedData: (watchlist: string[]) => Promise<void>;
     loadAssets: () => Promise<Asset[]>;
 }
 
@@ -71,6 +74,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return {
             currentSymbol: symbol,
             currentTimeframe: timeframe,
+            chartCandleLimit: DEFAULT_CANDLE_LIMIT,
             history: [],
             isLoading: false,
             availableAssets: [],
@@ -82,8 +86,17 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const loadHistory = useCallback(async (symbol: string, tf: Timeframe) => {
         setState(prev => ({ ...prev, isLoading: true }));
         try {
-            const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-            const data = await service.fetchHistory(symbol, tf, { limit: 2000 });
+            // Fetch from local DB (already synced) with configurable limit
+            // Limit of 0 means "all available"
+            const limit = state.chartCandleLimit || undefined;
+            const data = await db.getCandles(symbol, tf, limit);
+
+            // If no cached data, trigger a background sync and show empty
+            if (data.length === 0) {
+                console.log(`[DataContext] No cached data for ${symbol} ${tf}, triggering sync...`);
+                getSyncManager().enqueue({ symbol, timeframe: tf, priority: 'high' });
+            }
+
             setState(prev => ({
                 ...prev,
                 history: data,
@@ -93,7 +106,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             console.error('Failed to load history:', error);
             setState(prev => ({ ...prev, isLoading: false }));
         }
-    }, []);
+    }, [state.chartCandleLimit]);
 
     const downloadData = useCallback(async (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => {
         try {
@@ -107,13 +120,15 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const clearData = useCallback(async (symbol?: string) => {
         await db.clearCache(symbol);
-        if (!symbol || symbol === state.currentSymbol) {
-            setState(prev => ({
-                ...prev,
-                history: [],
-            }));
-        }
-    }, [state.currentSymbol]);
+        // Notify the system that data was mutated
+        getSyncManager().notifyDataChanged(symbol);
+    }, []);
+
+    const purgeOrphanedData = useCallback(async (watchlist: string[]) => {
+        await db.purgeOrphanedData(watchlist);
+        // Notify global mutation (since multiple symbols might be removed)
+        getSyncManager().notifyDataChanged();
+    }, []);
 
     const loadAssets = useCallback(async () => {
         setState(prev => ({ ...prev, isAssetsLoading: true }));
@@ -163,25 +178,56 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         loadHistory(state.currentSymbol, currentTimeframe);
     }, [loadHistory, state.currentSymbol]);
 
-    // Initial load
+    const setChartLimit = useCallback((chartCandleLimit: number) => {
+        setState(prev => ({ ...prev, chartCandleLimit }));
+        // Reload with new limit
+        loadHistory(state.currentSymbol, state.currentTimeframe);
+    }, [loadHistory, state.currentSymbol, state.currentTimeframe]);
+
+    // Initial load and Sync Observation
     useEffect(() => {
         const init = async () => {
             await loadAssets();
             loadHistory(state.currentSymbol, state.currentTimeframe);
         };
         init();
+
+        // Reactive Bridge: Listen for background sync completion
+        const unsubscribeSync = getSyncManager().onSyncComplete((symbol, timeframe) => {
+            if (symbol === state.currentSymbol && timeframe === state.currentTimeframe) {
+                console.log(`[DataContext] Sync complete for ${symbol} ${timeframe}, refreshing history...`);
+                loadHistory(symbol, timeframe);
+            }
+        });
+
+        // Data Mutation Bridge: Listen for deletions or clears
+        // If a mutation affects our current symbol or is a global clear (symbol === undefined),
+        // we reset or reload our local history buffer immediately.
+        const unsubscribeMutation = getSyncManager().onDataMutation((symbol) => {
+            if (!symbol || symbol === state.currentSymbol) {
+                console.log(`[DataContext] Data mutated for ${symbol || 'GLOBAL'}, refreshing history...`);
+                loadHistory(state.currentSymbol, state.currentTimeframe);
+            }
+        });
+
+        return () => {
+            unsubscribeSync();
+            unsubscribeMutation();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [state.currentSymbol, state.currentTimeframe, loadHistory]);
 
     const value = React.useMemo(() => ({
         state,
         setSymbol,
         setTimeframe,
+        setChartLimit,
         loadHistory,
         downloadData,
         clearData,
+        purgeOrphanedData,
         loadAssets,
-    }), [state, setSymbol, setTimeframe, loadHistory, downloadData, clearData, loadAssets]);
+    }), [state, setSymbol, setTimeframe, setChartLimit, loadHistory, downloadData, clearData, purgeOrphanedData, loadAssets]);
 
     return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };

@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useData, useWatchlist, TIMEFRAMES } from '../context';
 import { SidebarSection } from './ui/DataDisplay';
 import { db, GlobalStorageStats } from '../services/DatabaseService';
 import { Timeframe } from '../types';
 import SyncStatusIndicator from './SyncStatusIndicator';
+import { getSyncManager } from '../services/SyncManager';
 
 const SYNC_OPTIONS = [
     { label: 'Last 2k Candles', value: { limit: 2000 } },
@@ -14,7 +16,7 @@ const SYNC_OPTIONS = [
 ];
 
 const DataReadinessHub: React.FC = () => {
-    const { state, downloadData, clearData } = useData();
+    const { state, downloadData, clearData, purgeOrphanedData } = useData();
     const { watchlist, addToWatchlist, removeFromWatchlist, syncProgress } = useWatchlist();
     const [searchQuery, setSearchQuery] = useState('');
     const [isAdding, setIsAdding] = useState(false);
@@ -23,33 +25,36 @@ const DataReadinessHub: React.FC = () => {
     const [loadingTfs, setLoadingTfs] = useState<Record<string, boolean>>({});
     const [syncConfig, setSyncConfig] = useState(SYNC_OPTIONS[0]);
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-    const [globalStats, setGlobalStats] = useState<GlobalStorageStats | null>(null);
-    const [orphanedSymbols, setOrphanedSymbols] = useState<string[]>([]);
     const [isPurging, setIsPurging] = useState(false);
     const [confirmClearAll, setConfirmClearAll] = useState(false);
 
-    const filteredAssets = state.availableAssets.filter(asset =>
-        asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !watchlist.includes(asset.id)
-    );
+    // Live Query for Global Stats - updates UI instantly when DB changes
+    const globalStats = useLiveQuery(async () => {
+        return await db.getGlobalStats();
+    }, []);
 
-    // Load global stats and detect orphaned symbols
+    // Derived: Detect orphaned symbols (in DB but not in watchlist)
+    const orphanedSymbols = React.useMemo(() => {
+        if (!globalStats) return [];
+        return globalStats.symbols.filter(s => !watchlist.includes(s));
+    }, [globalStats, watchlist]);
+
+    // Manual reload for granular stats (triggered after clear/purge)
     const loadGlobalStats = async () => {
-        const stats = await db.getGlobalStats();
-        setGlobalStats(stats);
-        // Detect orphaned symbols (in DB but not in watchlist)
-        const orphaned = stats.symbols.filter(s => !watchlist.includes(s));
-        setOrphanedSymbols(orphaned);
+        // Stats are now live, but we keep this for consistency if needed by other logic
+        // Though useLiveQuery handles the primary display.
     };
 
-    useEffect(() => {
-        loadGlobalStats();
-    }, [watchlist]);
+    const filteredAssets = React.useMemo(() => {
+        return state.availableAssets.filter(asset =>
+            asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
+            !watchlist.includes(asset.id)
+        );
+    }, [state.availableAssets, searchQuery, watchlist]);
 
     const handleClearAllCache = async () => {
         if (confirmClearAll) {
-            await db.clearCache();
-            await loadGlobalStats();
+            await clearData(); // Using context method (now notifies system)
             setConfirmClearAll(false);
         } else {
             setConfirmClearAll(true);
@@ -60,8 +65,7 @@ const DataReadinessHub: React.FC = () => {
     const handlePurgeOrphaned = async () => {
         setIsPurging(true);
         try {
-            await db.purgeOrphanedData(watchlist);
-            await loadGlobalStats();
+            await purgeOrphanedData(watchlist); // Using context method (now notifies system)
         } finally {
             setIsPurging(false);
         }
@@ -79,13 +83,37 @@ const DataReadinessHub: React.FC = () => {
         return 'text-white/20';
     };
 
-    const fetchStats = async (symbolId: string) => {
+    const fetchStats = useCallback(async (symbolId: string) => {
         const stats = await db.getSymbolStats(symbolId);
         setAllSymbolStats(prev => ({
             ...prev,
             [symbolId]: stats
         }));
-    };
+    }, []);
+
+    // Reactive Bridge: Refresh expanded symbol stats when background sync completes
+    useEffect(() => {
+        const unsubscribeSync = getSyncManager().onSyncComplete((symbol, _timeframe) => {
+            // If the completed sync is for the currently expanded symbol, refresh its stats
+            if (expandedSymbol && symbol === expandedSymbol) {
+                console.log(`[DataReadinessHub] Sync complete for expanded symbol ${symbol}, refreshing stats...`);
+                fetchStats(symbol);
+            }
+        });
+
+        const unsubscribeMutation = getSyncManager().onDataMutation((symbol) => {
+            // On data mutation (clear/purge), refresh the expanded symbol's stats
+            if (expandedSymbol && (!symbol || symbol === expandedSymbol)) {
+                console.log(`[DataReadinessHub] Data mutated for ${symbol || 'GLOBAL'}, refreshing stats...`);
+                fetchStats(expandedSymbol);
+            }
+        });
+
+        return () => {
+            unsubscribeSync();
+            unsubscribeMutation();
+        };
+    }, [expandedSymbol, fetchStats]);
 
     const toggleExpand = async (symbolId: string) => {
         if (expandedSymbol === symbolId) {
@@ -321,8 +349,8 @@ const DataReadinessHub: React.FC = () => {
                     type="button"
                     onClick={handleClearAllCache}
                     className={`w-full py-1.5 mt-2 rounded text-[10px] transition-colors ${confirmClearAll
-                            ? 'bg-red-500/30 text-red-300'
-                            : 'bg-white/5 text-white/40 hover:bg-red-500/20 hover:text-red-300'
+                        ? 'bg-red-500/30 text-red-300'
+                        : 'bg-white/5 text-white/40 hover:bg-red-500/20 hover:text-red-300'
                         }`}
                 >
                     {confirmClearAll ? 'Click Again to Confirm' : 'Clear All Cache'}

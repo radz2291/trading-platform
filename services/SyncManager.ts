@@ -27,6 +27,8 @@ export interface SyncState {
 }
 
 type SyncStateListener = (state: SyncState) => void;
+type SyncCompleteListener = (symbol: string, timeframe: Timeframe) => void;
+type DataMutationListener = (symbol?: string) => void;
 
 // =============================================================================
 // SyncManager - Intelligent Priority Queue for Market Data Sync
@@ -55,6 +57,8 @@ export class SyncManager {
     };
 
     private listeners: Set<SyncStateListener> = new Set();
+    private completeListeners: Set<SyncCompleteListener> = new Set();
+    private mutationListeners: Set<DataMutationListener> = new Set();
     private isProcessing = false;
     private service: MetaApiService;
     private throttleMs: number;
@@ -161,6 +165,32 @@ export class SyncManager {
     }
 
     /**
+     * Subscribe to specific task completion events.
+     * Useful for refreshing UI when data for a specific symbol becomes available.
+     */
+    onSyncComplete(listener: SyncCompleteListener): () => void {
+        this.completeListeners.add(listener);
+        return () => this.completeListeners.delete(listener);
+    }
+
+    /**
+     * Subscribe to data mutation events (deletions, clears).
+     */
+    onDataMutation(listener: DataMutationListener): () => void {
+        this.mutationListeners.add(listener);
+        return () => this.mutationListeners.delete(listener);
+    }
+
+    /**
+     * Notify that data has been mutated (cleared, deleted, purged).
+     * If symbol is undefined, a global mutation occurred.
+     */
+    notifyDataChanged(symbol?: string): void {
+        console.log(`[SyncManager] Data mutated: ${symbol || 'GLOBAL'}`);
+        this.mutationListeners.forEach(listener => listener(symbol));
+    }
+
+    /**
      * Clear the queue and reset state.
      */
     reset(): void {
@@ -219,6 +249,9 @@ export class SyncManager {
                     lastSync: new Date(),
                     error: null
                 });
+
+                // Notify granular completion listeners
+                this.completeListeners.forEach(listener => listener(task.symbol, task.timeframe));
 
                 // Throttle between tasks
                 if (this.queue.length > 0) {
