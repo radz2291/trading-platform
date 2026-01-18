@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { TradingStats } from '../types';
-import { formatCurrency } from '../services/mockData';
+import { formatCurrency } from '../utils/format';
 import { MetadataItem } from './ui/DataDisplay';
 
 interface StatsWidgetProps {

@@ -3,6 +3,7 @@ import { useData, useWatchlist, TIMEFRAMES } from '../context';
 import { SidebarSection } from './ui/DataDisplay';
 import { db } from '../services/DatabaseService';
 import { Timeframe } from '../types';
+import SyncStatusIndicator from './SyncStatusIndicator';
 
 const SYNC_OPTIONS = [
     { label: 'Last 2k Candles', value: { limit: 2000 } },
@@ -219,23 +220,9 @@ const DataReadinessHub: React.FC = () => {
                 </div>
             </SidebarSection>
 
-            {/* Sync Progress Section */}
+            {/* Sync Status Section */}
             <SidebarSection title="Sync Status">
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[10px] text-white/60">Progress</span>
-                        <span className="text-[10px] font-bold text-[#C1B4FF]">{syncProgress}%</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
-                        <div
-                            className="h-full bg-[#C1B4FF] transition-all duration-500 ease-out"
-                            style={{ width: `${syncProgress}%` }}
-                        />
-                    </div>
-                    <div className="text-[9px] text-white/40 mt-1">
-                        {syncProgress < 100 ? 'Syncing watchlist data...' : 'All watchlist data is up to date.'}
-                    </div>
-                </div>
+                <SyncStatusIndicator variant="expanded" />
             </SidebarSection>
 
             {/* Storage Stats Section - Mocked for now */}

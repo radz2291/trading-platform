@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { MetadataItem } from './ui/DataDisplay';
-import { formatCurrency } from '../services/mockData';
+import { formatCurrency } from '../utils/format';
 
 interface TradePanelProps {
   onTrade: (params: { type: 'BUY' | 'SELL', price: number, sl?: number, tp?: number }) => void;
