@@ -33,10 +33,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, cur
         <div className="flex flex-col h-full overflow-hidden mica">
             {/* Sidebar Header */}
             <div className="h-12 border-b border-white/5 flex items-center justify-between px-5 shrink-0 safe-pt">
-                <div className="flex flex-col">
-                    <h2 className="text-[13px] font-bold text-white leading-tight">{currentAsset.name}</h2>
-                    <span className="text-[10px] font-normal text-white/40 leading-none">Clip ID: {state.currentSymbol}_2025</span>
-                </div>
+                {/* Header content removed per user request */}
             </div>
 
             {/* Tabbed Content Area */}

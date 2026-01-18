@@ -52,80 +52,40 @@ const SymbolItem: React.FC<SymbolItemProps> = ({
     const totalCandles = Object.values(stats).reduce((acc, s) => acc + s.count, 0);
 
     return (
-        <div className={`flex flex-col transition-colors border-b border-white/[0.05] last:border-0 text-[11px] font-normal ${isActive ? 'text-white/80' : 'text-white/30'}`}>
+        <div className="flex flex-col border-b border-white/[0.04] last:border-0">
+            {/* Symbol Row - High Density Table Design */}
             <div
-                className="flex items-center justify-between px-5 py-2 hover:bg-white/[0.03] cursor-pointer group"
+                className="flex items-center justify-between px-3 py-2 cursor-pointer transition-colors hover:bg-white/[0.02]"
                 onClick={onToggle}
             >
-                <div className="flex items-center gap-4">
-                    {/* Toggle Switch */}
-                    <div
-                        onClick={onToggleActive}
-                        className={`w-6 h-3.5 rounded-full p-0.5 transition-colors cursor-pointer ${isActive ? 'bg-[#C1B4FF]/40' : 'bg-white/10'}`}
-                    >
-                        <div className={`w-2.5 h-2.5 rounded-full bg-white transition-transform ${isActive ? 'translate-x-[10px]' : 'translate-x-0'}`} />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        <div className={`w-1 h-1 rounded-full ${syncStatusColor(syncProgress)}`} />
-                        <span>{asset.symbol}</span>
-                        <svg className={`w-3 h-3 text-white/10 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                        </svg>
-                    </div>
+                <div className="flex items-center gap-3">
+                    <div className={`w-1.5 h-1.5 rounded-full ${syncStatusColor(syncProgress)}`} />
+                    <span className="text-[11px] font-normal text-white/80">{asset.symbol}</span>
                 </div>
 
                 <div className="flex items-center gap-4">
-                    {!isExpanded && totalCandles > 0 && (
-                        <span>{(totalCandles / 1000).toFixed(1)}k candles</span>
+                    {totalCandles > 0 && (
+                        <span className="text-[10px] text-white/40 tabular-nums">{(totalCandles / 1000).toFixed(1)}k candles</span>
                     )}
+
+                    {/* Toggle Switch on Right */}
+                    <div
+                        onClick={onToggleActive}
+                        className="w-6 h-3.5 rounded-full p-0.5 transition-colors cursor-pointer bg-white/10"
+                    >
+                        <div className={`w-2.5 h-2.5 rounded-full transition-all ${isActive ? 'translate-x-[10px] bg-[#C1B4FF]' : 'translate-x-0 bg-white/60'}`} />
+                    </div>
                 </div>
             </div>
 
             {isExpanded && (
-                <div className="animate-in slide-in-from-top-1 duration-200 border-t border-white/[0.05] bg-black/20 pb-2">
-                    {/* DaVinci Style Properties Panel */}
-                    <div className="px-5 py-4 flex flex-col gap-3">
-                        {/* Stabilize (Clear Cache) Button */}
-                        <div className="flex justify-center">
-                            <button
-                                onClick={(e) => { e.stopPropagation(); onClearCache(); }}
-                                className={`px-8 py-1 rounded-full text-[11px] transition-all border ${isConfirmingDelete
-                                        ? 'bg-red-500/20 border-red-500/50 text-red-200'
-                                        : 'bg-white/5 border-white/10 text-white/60 hover:bg-white/10 hover:text-white'
-                                    }`}
-                            >
-                                {isConfirmingDelete ? 'Confirm' : 'Purge data'}
-                            </button>
-                        </div>
-
-                        {/* Mode (Sync Depth) Dropdown */}
-                        <div className="flex items-center gap-3">
-                            <span className="text-white/40 w-16">Mode</span>
-                            <select
-                                value={syncConfig.label}
-                                onChange={(e) => {
-                                    const opt = SYNC_OPTIONS.find(o => o.label === e.target.value);
-                                    if (opt) setSyncConfig(opt);
-                                }}
-                                disabled={!isActive}
-                                className="flex-1 bg-black/40 border border-white/10 rounded-sm px-2 py-1 text-[11px] text-white/80 focus:outline-none focus:border-[#C1B4FF]/40 disabled:opacity-30"
-                            >
-                                {SYNC_OPTIONS.map(opt => (
-                                    <option key={opt.label} value={opt.label} className="bg-[#1A1A1A]">
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-
+                <div className="pb-4 mb-1 animate-in fade-in duration-200">
                     {/* Data Index Table */}
-                    <div className="grid grid-cols-[60px_80px_1fr_48px] bg-white/[0.02] border-y border-white/10 h-7 items-center mt-1">
-                        <div className="px-5 border-r border-white/[0.05] h-full flex items-center">tf</div>
-                        <div className="px-3 border-r border-white/[0.05] h-full flex items-center justify-end">count</div>
-                        <div className="px-5 border-r border-white/[0.05] h-full flex items-center">range</div>
-                        <div className="h-full flex items-center justify-center">sync</div>
+                    <div className="grid grid-cols-[60px_80px_1fr_32px] border-y border-white/10 h-7 items-center mt-1 pr-3">
+                        <div className="px-3 border-r border-white/[0.05] h-full flex items-center text-[10px] text-white/30 font-medium">Time</div>
+                        <div className="px-3 border-r border-white/[0.05] h-full flex items-center justify-end text-[10px] text-white/30 font-medium">Count</div>
+                        <div className="px-3 border-r border-white/[0.05] h-full flex items-center text-[10px] text-white/30 font-medium">Range</div>
+                        <div className="h-full flex items-center justify-end text-[10px] text-white/30 font-medium">Sync</div>
                     </div>
 
                     {TIMEFRAMES.map((tf, idx) => {
@@ -133,22 +93,22 @@ const SymbolItem: React.FC<SymbolItemProps> = ({
                         const isLoading = loadingTfs[`${symbolId}-${tf}`];
 
                         return (
-                            <div key={tf} className={`grid grid-cols-[60px_80px_1fr_48px] items-center border-b border-white/[0.02] last:border-0 h-8 hover:bg-white/[0.04] transition-colors group/item ${isActive ? '' : 'grayscale opacity-50'} ${idx % 2 === 0 ? 'bg-transparent' : 'bg-white/[0.01]'}`}>
-                                <div className="px-5 border-r border-white/[0.03] h-full flex items-center">{tf}</div>
-                                <div className="text-right tabular-nums px-3 border-r border-white/[0.03] h-full flex items-center justify-end">
+                            <div key={tf} className={`grid grid-cols-[60px_80px_1fr_32px] items-center border-b border-white/[0.02] last:border-0 h-8 hover:bg-white/[0.04] transition-colors group/item pr-3`}>
+                                <div className="px-3 border-r border-white/[0.03] h-full flex items-center text-[11px] text-white/80">{tf}</div>
+                                <div className="text-right tabular-nums px-3 border-r border-white/[0.03] h-full flex items-center justify-end text-[11px] text-white/80">
                                     {stat ? stat.count.toLocaleString() : '-'}
                                 </div>
-                                <div className="px-5 border-r border-white/[0.03] h-full flex items-center truncate">
+                                <div className="px-3 border-r border-white/[0.03] h-full flex items-center truncate text-[11px] text-white/40">
                                     {stat ? `${formatDate(stat.start)} — ${formatDate(stat.end)}` : ''}
                                 </div>
-                                <div className="flex justify-center items-center h-full">
+                                <div className="flex justify-end items-center h-full">
                                     {isLoading ? (
                                         <svg className="animate-spin h-3.5 w-3.5 text-[#C1B4FF]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                                     ) : (
                                         <button
                                             disabled={!isActive}
                                             onClick={(e) => { e.stopPropagation(); onSync(tf); }}
-                                            className="p-1 hover:bg-[#C1B4FF]/20 rounded text-white/5 hover:text-[#C1B4FF] transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                                            className="p-1 hover:bg-[#C1B4FF]/20 rounded text-white/30 hover:text-[#C1B4FF] transition-colors disabled:opacity-10 disabled:hover:bg-transparent"
                                         >
                                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                                         </button>
@@ -157,6 +117,38 @@ const SymbolItem: React.FC<SymbolItemProps> = ({
                             </div>
                         );
                     })}
+
+                    {/* Properties Panel BELOW the table */}
+                    <div className="px-3 py-3 border-t border-white/[0.05] mt-1">
+                        <div className="flex items-center gap-3">
+                            <span className="text-[10px] text-white/30 w-12 shrink-0 font-medium">Sync</span>
+                            <select
+                                value={syncConfig.label}
+                                onChange={(e) => {
+                                    const opt = SYNC_OPTIONS.find(o => o.label === e.target.value);
+                                    if (opt) setSyncConfig(opt);
+                                }}
+                                disabled={!isActive}
+                                className="flex-1 bg-black/40 border border-white/10 rounded-sm px-2 py-1 text-[11px] text-white/80 focus:outline-none focus:border-[#C1B4FF]/40 disabled:opacity-30 cursor-pointer"
+                            >
+                                {SYNC_OPTIONS.map(opt => (
+                                    <option key={opt.label} value={opt.label} className="bg-[#1A1A1A]">
+                                        {opt.label}
+                                    </option>
+                                ))}
+                            </select>
+
+                            <button
+                                onClick={(e) => { e.stopPropagation(); onClearCache(); }}
+                                className={`px-4 py-1 rounded-sm text-[11px] transition-all border shrink-0 ${isConfirmingDelete
+                                    ? 'bg-red-500/20 border-red-500/50 text-red-200'
+                                    : 'bg-white/5 border-white/10 text-white/60 hover:bg-white/10 hover:text-white'
+                                    }`}
+                            >
+                                {isConfirmingDelete ? 'Confirm' : 'Purge'}
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>
@@ -314,9 +306,9 @@ const DataReadinessHub: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-4 text-[11px] font-normal text-white/70">
-            <SidebarSection title={`Watchlist (${watchlist.length})`}>
-                <div className="flex flex-col">
+        <div className="flex flex-col gap-6 text-[11px] font-normal text-white/80 py-4">
+            <SidebarSection title={`Watchlist (${watchlist.length})`} hideBorder>
+                <div className="mx-5 border border-white/10 rounded-sm overflow-hidden flex flex-col">
                     {librarySymbols.map(symbolId => {
                         const asset = state.availableAssets.find(a => a.id === symbolId) || { symbol: symbolId, name: 'Unknown' };
                         const isActive = watchlist.includes(symbolId);
@@ -342,74 +334,82 @@ const DataReadinessHub: React.FC = () => {
                     })}
 
                     {!isAddingWatchlist ? (
-                        <div className="px-5">
+                        <div className="p-3 border-t border-white/[0.05] flex justify-center">
                             <button
                                 onClick={() => setIsAddingWatchlist(true)}
-                                className="w-full py-2.5 mt-2 rounded-sm border border-dashed border-white/10 hover:text-[#C1B4FF] hover:border-[#C1B4FF]/30 hover:bg-[#C1B4FF]/5 transition-all flex items-center justify-center gap-2"
+                                className="px-4 h-7 rounded-sm bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white transition-all flex items-center gap-2 text-[11px]"
                             >
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
-                                Add symbol
+                                Add Symbol
                             </button>
                         </div>
                     ) : (
-                        <div className="mx-5 mt-2 animate-in fade-in slide-in-from-top-1">
-                            <input
-                                autoFocus
-                                type="text"
-                                placeholder="Search symbols..."
-                                className="w-full bg-black/40 border border-white/10 rounded px-3 py-1.5 text-white focus:outline-none focus:border-[#C1B4FF]/40 mb-2"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                            <div className="max-h-48 overflow-y-auto custom-scrollbar border border-white/5 rounded-sm bg-black/40">
+                        <div className="p-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1">
+                            <div className="relative">
+                                <input
+                                    autoFocus
+                                    type="text"
+                                    placeholder="Search symbols..."
+                                    className="w-full bg-black/40 border border-white/10 rounded-sm px-3 py-1.5 text-white focus:outline-none focus:border-[#C1B4FF]/40 mb-2 pr-8 text-[11px]"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Escape' && setIsAddingWatchlist(false)}
+                                />
+                                <button
+                                    onClick={() => setIsAddingWatchlist(false)}
+                                    className="absolute right-2 top-1.5 p-0.5 text-white/20 hover:text-white transition-colors"
+                                    title="Cancel (Esc)"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                                </button>
+                            </div>
+                            <div className="max-h-48 overflow-y-auto custom-scrollbar border border-white/5 rounded-sm bg-black/20">
                                 {filteredSearchResults.slice(0, 20).map(asset => (
                                     <button
                                         key={asset.id}
                                         onClick={() => { addToWatchlist(asset.id); setIsAddingWatchlist(false); setSearchQuery(''); }}
-                                        className="w-full text-left px-3 py-2 text-white/60 hover:text-[#C1B4FF] hover:bg-white/5 flex items-center justify-between border-b border-white/[0.02] last:border-0"
+                                        className="w-full text-left px-3 py-2 text-white/60 hover:text-[#C1B4FF] hover:bg-white/5 flex items-center justify-between border-b border-white/[0.02] last:border-0 text-[11px]"
                                     >
                                         <span>{asset.symbol}</span>
                                         <span className="text-white/20">{asset.name}</span>
                                     </button>
                                 ))}
                                 {filteredSearchResults.length === 0 && (
-                                    <div className="px-3 py-4 text-white/20 text-center">No symbols found</div>
+                                    <div className="px-3 py-4 text-white/20 text-center text-[10px]">No symbols found</div>
                                 )}
                             </div>
-                            <button onClick={() => setIsAddingWatchlist(false)} className="w-full text-center py-2 mt-1 text-white/20 hover:text-white uppercase tracking-wider">Cancel</button>
                         </div>
                     )}
                 </div>
             </SidebarSection>
 
-            <SidebarSection title="Sync Status">
+            <SidebarSection title="Sync Status" hideBorder>
                 <SyncStatusIndicator variant="expanded" />
             </SidebarSection>
 
-            <SidebarSection title="Storage Health">
+            <SidebarSection title="Storage Health" hideBorder>
                 <div className="mx-5">
                     <div className="grid grid-cols-2 border border-white/10 overflow-hidden rounded-sm">
                         <div className="p-3 flex flex-col gap-0.5 border-r border-b border-white/5">
-                            <span className="text-white/40">candles</span>
-                            <span className="text-white">
+                            <span className="text-white/30 text-[10px] font-medium">Candles</span>
+                            <span className="text-white/80 tabular-nums">
                                 {globalStats ? `${(globalStats.totalCandles / 1000).toFixed(1)}k` : '...'}
                             </span>
                         </div>
                         <div className="p-3 flex flex-col gap-0.5 border-b border-white/5">
-                            <span className="text-white/40">disk est.</span>
-                            <span className="text-white">
+                            <span className="text-white/30 text-[10px] font-medium">Disk Est.</span>
+                            <span className="text-white/80 tabular-nums">
                                 {globalStats ? formatSize(globalStats.estimatedSizeBytes) : '...'}
                             </span>
                         </div>
                         <div className="p-3 flex flex-col gap-0.5 border-r border-white/5">
-                            <span className="text-white/40">total symbols</span>
-                            <span className="text-white">
+                            <span className="text-white/30 text-[10px] font-medium">Total Symbols</span>
+                            <span className="text-white/80 tabular-nums">
                                 {globalStats?.uniqueSymbols || 0}
                             </span>
                         </div>
                         <div className="p-3 flex flex-col gap-0.5">
-                            <span className="text-white/40">active</span>
-                            <span className={`text-white`}>
+                            <span className="text-white/30 text-[10px] font-medium">Active</span>
+                            <span className={`text-white/80 tabular-nums`}>
                                 {watchlist.length}
                             </span>
                         </div>
@@ -420,7 +420,7 @@ const DataReadinessHub: React.FC = () => {
                             type="button"
                             onClick={handlePurgeArchived}
                             disabled={isPurging || archivedSymbols.length === 0}
-                            className="w-full py-2 rounded-sm bg-white/5 border border-white/5 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-30"
+                            className="w-full py-2 rounded-sm bg-white/5 border border-white/5 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-30 text-[11px]"
                         >
                             {isPurging ? 'Purging...' : 'Purge inactive data'}
                         </button>
@@ -428,7 +428,7 @@ const DataReadinessHub: React.FC = () => {
                         <button
                             type="button"
                             onClick={handleClearAllCache}
-                            className={`w-full py-2 rounded-sm transition-colors border ${confirmClearAll
+                            className={`w-full py-2 rounded-sm transition-colors border text-[11px] ${confirmClearAll
                                 ? 'bg-red-500/30 text-red-100 border-red-500/20'
                                 : 'bg-white/5 border-white/5 hover:bg-red-500/20 hover:text-red-300'
                                 }`}
