@@ -46,16 +46,24 @@ export interface TradingStats {
 
 export type IndicatorType = 'SMA_20' | 'EMA_50' | 'EMA_200' | 'VWAP';
 
-export type DrawingTool = 
-  | 'cursor' 
-  | 'trendline' 
-  | 'fibonacci' 
-  | 'rectangle' 
-  | 'text' 
-  | 'position' 
-  | 'ruler' 
-  | 'magnet' 
+export type DrawingTool =
+  | 'cursor'
+  | 'trendline'
+  | 'fibonacci'
+  | 'rectangle'
+  | 'text'
+  | 'position'
+  | 'ruler'
+  | 'magnet'
   | 'eraser';
+
+export interface Asset {
+  id: string;
+  name: string;
+  symbol: string;
+  price: number;
+  change: number;
+}
 
 export interface AppState {
   currentSymbol: string;
@@ -69,4 +77,8 @@ export interface AppState {
   tradeHistory: Trade[];
   activeIndicators: IndicatorType[];
   activeDrawingTool: DrawingTool;
+  availableAssets: Asset[];
+  isAssetsLoading: boolean;
+  watchlist: string[]; // List of symbol IDs to sync
+  syncProgress: number; // 0-100 percentage of watchful sync
 }

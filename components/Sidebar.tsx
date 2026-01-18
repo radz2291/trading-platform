@@ -4,11 +4,12 @@ import { SidebarSection, MetadataItem } from './ui/DataDisplay';
 import { Navigation } from './ui/Navigation';
 import TradePanel from './TradePanel';
 import StatsWidget from './StatsWidget';
+import DataReadinessHub from './DataReadinessHub';
 import { usePlatform } from '../context/PlatformContext';
 
 interface SidebarProps {
-    activeTab: 'chart' | 'trade' | 'stats';
-    onTabChange: (tab: 'chart' | 'trade' | 'stats') => void;
+    activeTab: 'chart' | 'trade' | 'stats' | 'data';
+    onTabChange: (tab: 'chart' | 'trade' | 'stats' | 'data') => void;
     isMobile: boolean;
     currentAsset: any;
 }
@@ -52,6 +53,8 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, cur
                     <SidebarSection title="Performance Data">
                         <StatsWidget stats={stats} />
                     </SidebarSection>
+                ) : activeTab === 'data' ? (
+                    <DataReadinessHub />
                 ) : null}
             </div>
 

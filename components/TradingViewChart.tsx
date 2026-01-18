@@ -46,17 +46,16 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
       }
     });
 
-    const areaSeries = chart.addAreaSeries({
-      lineColor: '#C1B4FF',
-      topColor: 'rgba(193, 180, 255, 0.2)',
-      bottomColor: 'rgba(193, 180, 255, 0.0)',
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: false,
+    const candlestickSeries = chart.addCandlestickSeries({
+      upColor: '#10b981',
+      downColor: '#ef4444',
+      borderVisible: false,
+      wickUpColor: '#10b981',
+      wickDownColor: '#ef4444',
     });
 
     chartRef.current = chart;
-    areaSeriesRef.current = areaSeries;
+    (chartRef as any).current.mainSeries = candlestickSeries;
 
     const resizeObserver = new ResizeObserver(entries => {
       if (entries.length === 0 || !entries[0].contentRect) return;
@@ -74,9 +73,12 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
 
   // Update Main Data
   useEffect(() => {
-    if (!areaSeriesRef.current || !data.length) return;
-    const areaData = data.map(d => ({ time: d.time, value: d.close }));
-    areaSeriesRef.current.setData(areaData);
+    const mainSeries = (chartRef as any).current?.mainSeries;
+    if (!mainSeries || !data.length) return;
+
+    mainSeries.setData(data);
+
+    // Auto-scroll to latest if in replay mode or simple view
     chartRef.current?.timeScale().fitContent();
   }, [data]);
 

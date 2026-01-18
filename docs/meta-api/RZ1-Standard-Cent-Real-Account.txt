@@ -1,0 +1,38 @@
+{
+  "state": "DEPLOYED",
+  "magic": 0,
+  "connectionStatus": "CONNECTED",
+  "quoteStreamingIntervalInSeconds": 2.5,
+  "symbol": "EURUSD",
+  "reliability": "high",
+  "tags": [],
+  "resourceSlots": 1,
+  "copyFactoryResourceSlots": 1,
+  "region": "london",
+  "name": "RZ1-Standard-Cent-Real",
+  "login": "450221114",
+  "server": "JustMarkets-Live5",
+  "type": "cloud-g2",
+  "version": 4,
+  "hash": 2537,
+  "userId": "037681fed8d6eef203a15dd1f046c9b0",
+  "copyFactoryRoles": [],
+  "metastatsApiEnabled": false,
+  "riskManagementApiEnabled": false,
+  "accountReplicas": [],
+  "application": "MetaApi",
+  "createdAt": "2025-12-22T05:09:27.212Z",
+  "primaryReplica": true,
+  "connections": [
+    {
+      "application": "MetaApi",
+      "region": "london",
+      "zone": "a"
+    },
+    {
+      "application": "MetaApi",
+      "region": "london",
+      "zone": "b"
+    }
+  ]
+}
