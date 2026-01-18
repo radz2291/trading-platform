@@ -4,6 +4,7 @@ import { metaApiService } from '../services/MetaApiService';
 import { META_API_CONFIG } from '../config';
 import { db } from '../services/DatabaseService';
 import { getSyncManager } from '../services/SyncManager';
+import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, STORAGE_KEYS } from '../config/defaults';
 
 // =============================================================================
 // Types
@@ -38,18 +39,44 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 // =============================================================================
+// Session Persistence Helpers
+// =============================================================================
+
+const loadSessionState = (): { symbol: string; timeframe: Timeframe } => {
+    try {
+        const symbol = localStorage.getItem(STORAGE_KEYS.CURRENT_SYMBOL) || DEFAULT_SYMBOL;
+        const timeframe = (localStorage.getItem(STORAGE_KEYS.CURRENT_TIMEFRAME) as Timeframe) || DEFAULT_TIMEFRAME;
+        return { symbol, timeframe };
+    } catch {
+        return { symbol: DEFAULT_SYMBOL, timeframe: DEFAULT_TIMEFRAME };
+    }
+};
+
+const saveSessionState = (symbol: string, timeframe: Timeframe): void => {
+    try {
+        localStorage.setItem(STORAGE_KEYS.CURRENT_SYMBOL, symbol);
+        localStorage.setItem(STORAGE_KEYS.CURRENT_TIMEFRAME, timeframe);
+    } catch (error) {
+        console.warn('Failed to save session state:', error);
+    }
+};
+
+// =============================================================================
 // Provider
 // =============================================================================
 
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [state, setState] = useState<DataState>({
-        currentSymbol: 'EURUSD',
-        currentTimeframe: '1h',
-        history: [],
-        isLoading: false,
-        availableAssets: [],
-        isAssetsLoading: true,
-        syncProgress: 0,
+    const [state, setState] = useState<DataState>(() => {
+        const { symbol, timeframe } = loadSessionState();
+        return {
+            currentSymbol: symbol,
+            currentTimeframe: timeframe,
+            history: [],
+            isLoading: false,
+            availableAssets: [],
+            isAssetsLoading: true,
+            syncProgress: 0,
+        };
     });
 
     const loadHistory = useCallback(async (symbol: string, tf: Timeframe) => {
@@ -114,7 +141,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, []);
 
     const setSymbol = useCallback((currentSymbol: string) => {
-        setState(prev => ({ ...prev, currentSymbol }));
+        setState(prev => {
+            saveSessionState(currentSymbol, prev.currentTimeframe);
+            return { ...prev, currentSymbol };
+        });
         // Prioritize this symbol in the sync queue (realtime priority)
         getSyncManager().prioritize(currentSymbol);
         getSyncManager().enqueue({
@@ -126,7 +156,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [loadHistory, state.currentTimeframe]);
 
     const setTimeframe = useCallback((currentTimeframe: Timeframe) => {
-        setState(prev => ({ ...prev, currentTimeframe }));
+        setState(prev => {
+            saveSessionState(prev.currentSymbol, currentTimeframe);
+            return { ...prev, currentTimeframe };
+        });
         loadHistory(state.currentSymbol, currentTimeframe);
     }, [loadHistory, state.currentSymbol]);
 

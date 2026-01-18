@@ -13,16 +13,29 @@ export interface CachedCandle {
     volume: number;
 }
 
+export interface GlobalStorageStats {
+    totalCandles: number;
+    uniqueSymbols: number;
+    symbols: string[];
+    estimatedSizeBytes: number;
+}
+
 export class AraDatabase extends Dexie {
     candles!: Table<CachedCandle>;
 
     constructor() {
         super('AraDatabase');
+        // IMPORTANT: Version must match or exceed the existing browser DB version
+        // Previous versions (1, 2) are kept for schema upgrade path
         this.version(1).stores({
-            candles: '++id, [symbol+timeframe], time' // Compound index for fast lookups
+            candles: '++id, [symbol+timeframe], time'
         });
         this.version(2).stores({
-            candles: '++id, symbol, [symbol+timeframe], time' // Added symbol index for deletions
+            candles: '++id, symbol, [symbol+timeframe], time'
+        });
+        // v20 matches current browser state - no schema change, just version bump
+        this.version(20).stores({
+            candles: '++id, symbol, [symbol+timeframe], time'
         });
     }
 
@@ -61,13 +74,27 @@ export class AraDatabase extends Dexie {
 
     /**
      * Clears cached candles for a specific symbol, or entire DB if no symbol provided.
+     * Uses indexed lookup for performance (not .filter())
      */
-    async clearCache(symbol?: string) {
-        if (symbol) {
-            // Use filter to delete which works even if 'symbol' index is not yet fully applied/upgraded in all user browsers
-            await this.candles.filter(c => c.symbol === symbol).delete();
-        } else {
-            await this.candles.clear();
+    async clearCache(symbol?: string): Promise<number> {
+        try {
+            let deletedCount = 0;
+            if (symbol) {
+                // Use indexed query - much faster than .filter() on large datasets
+                console.log(`[DatabaseService] Clearing cache for symbol: ${symbol}`);
+                deletedCount = await this.candles.where('symbol').equals(symbol).delete();
+            } else {
+                // Clear all
+                console.log('[DatabaseService] Clearing entire cache...');
+                const count = await this.candles.count();
+                await this.candles.clear();
+                deletedCount = count;
+            }
+            console.log(`[DatabaseService] Deleted ${deletedCount} records`);
+            return deletedCount;
+        } catch (error) {
+            console.error('[DatabaseService] clearCache error:', error);
+            throw error;
         }
     }
 
@@ -98,6 +125,49 @@ export class AraDatabase extends Dexie {
         }
         return stats;
     }
+
+    /**
+     * Returns global storage statistics - real audit of all data in the database.
+     */
+    async getGlobalStats(): Promise<GlobalStorageStats> {
+        const totalCandles = await this.candles.count();
+        const symbols = await this.getAllSymbols();
+
+        // Estimate ~100 bytes per candle (8 numbers + symbol/tf strings)
+        const estimatedSizeBytes = totalCandles * 100;
+
+        return {
+            totalCandles,
+            uniqueSymbols: symbols.length,
+            symbols,
+            estimatedSizeBytes
+        };
+    }
+
+    /**
+     * Returns all unique symbols that have data in the database.
+     * Useful for detecting "orphaned" data (symbols not in watchlist).
+     */
+    async getAllSymbols(): Promise<string[]> {
+        const allRecords = await this.candles.orderBy('symbol').uniqueKeys();
+        return allRecords as string[];
+    }
+
+    /**
+     * Purges data for symbols that are not in the provided watchlist.
+     * Returns the list of symbols that were purged.
+     */
+    async purgeOrphanedData(watchlist: string[]): Promise<string[]> {
+        const allSymbols = await this.getAllSymbols();
+        const orphaned = allSymbols.filter(s => !watchlist.includes(s));
+
+        for (const symbol of orphaned) {
+            await this.clearCache(symbol);
+        }
+
+        return orphaned;
+    }
 }
 
 export const db = new AraDatabase();
+

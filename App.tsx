@@ -37,9 +37,20 @@ const AppContent: React.FC = () => {
   }, [dataState.history, uiState.isReplayMode, uiState.replayIndex]);
 
   const currentAsset = useMemo(() => {
-    return dataState.availableAssets.find(a => a.id === dataState.currentSymbol) ||
-      dataState.availableAssets[0] ||
-      { id: 'EURUSD', name: 'Euro / US Dollar', symbol: 'EURUSD', price: 0, change: 0 };
+    const found = dataState.availableAssets.find(a => a.id === dataState.currentSymbol);
+    if (found) return found;
+
+    // Fallback: first available asset, or create placeholder from current symbol
+    if (dataState.availableAssets.length > 0) return dataState.availableAssets[0];
+
+    // Ultimate fallback: create placeholder from current state
+    return {
+      id: dataState.currentSymbol,
+      name: dataState.currentSymbol,
+      symbol: dataState.currentSymbol,
+      price: 0,
+      change: 0
+    };
   }, [dataState.currentSymbol, dataState.availableAssets]);
 
   const railBtnClass = (isActive: boolean) =>

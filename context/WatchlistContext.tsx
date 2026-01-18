@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
 import { getSyncManager, SyncState } from '../services/SyncManager';
 import { Asset } from '../types';
+import { DEFAULT_WATCHLIST, STORAGE_KEYS } from '../config/defaults';
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const WATCHLIST_STORAGE_KEY = STORAGE_KEYS.WATCHLIST;
 
 // =============================================================================
 // Types
@@ -17,6 +24,33 @@ interface WatchlistContextType {
 }
 
 // =============================================================================
+// Persistence Helpers
+// =============================================================================
+
+const loadWatchlist = (): string[] => {
+    try {
+        const stored = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+        if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                return parsed;
+            }
+        }
+    } catch (error) {
+        console.warn('Failed to load watchlist from localStorage:', error);
+    }
+    return DEFAULT_WATCHLIST;
+};
+
+const saveWatchlist = (watchlist: string[]): void => {
+    try {
+        localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(watchlist));
+    } catch (error) {
+        console.warn('Failed to save watchlist to localStorage:', error);
+    }
+};
+
+// =============================================================================
 // Context
 // =============================================================================
 
@@ -27,7 +61,7 @@ const WatchlistContext = createContext<WatchlistContextType | undefined>(undefin
 // =============================================================================
 
 export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [watchlist, setWatchlist] = useState<string[]>(['EURUSD']);
+    const [watchlist, setWatchlist] = useState<string[]>(loadWatchlist);
     const [syncState, setSyncState] = useState<SyncState>(() => getSyncManager().getState());
 
     // Subscribe to SyncManager state changes
@@ -35,6 +69,11 @@ export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children 
         const unsubscribe = getSyncManager().subscribe(setSyncState);
         return unsubscribe;
     }, []);
+
+    // Persist watchlist to localStorage whenever it changes
+    useEffect(() => {
+        saveWatchlist(watchlist);
+    }, [watchlist]);
 
     const addToWatchlist = useCallback((symbolId: string) => {
         setWatchlist(prev => {
@@ -82,4 +121,5 @@ export const useWatchlist = () => {
     if (!context) throw new Error('useWatchlist must be used within a WatchlistProvider');
     return context;
 };
+
 

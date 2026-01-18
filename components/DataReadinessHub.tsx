@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useData, useWatchlist, TIMEFRAMES } from '../context';
 import { SidebarSection } from './ui/DataDisplay';
-import { db } from '../services/DatabaseService';
+import { db, GlobalStorageStats } from '../services/DatabaseService';
 import { Timeframe } from '../types';
 import SyncStatusIndicator from './SyncStatusIndicator';
 
@@ -23,11 +23,55 @@ const DataReadinessHub: React.FC = () => {
     const [loadingTfs, setLoadingTfs] = useState<Record<string, boolean>>({});
     const [syncConfig, setSyncConfig] = useState(SYNC_OPTIONS[0]);
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+    const [globalStats, setGlobalStats] = useState<GlobalStorageStats | null>(null);
+    const [orphanedSymbols, setOrphanedSymbols] = useState<string[]>([]);
+    const [isPurging, setIsPurging] = useState(false);
+    const [confirmClearAll, setConfirmClearAll] = useState(false);
 
     const filteredAssets = state.availableAssets.filter(asset =>
         asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
         !watchlist.includes(asset.id)
     );
+
+    // Load global stats and detect orphaned symbols
+    const loadGlobalStats = async () => {
+        const stats = await db.getGlobalStats();
+        setGlobalStats(stats);
+        // Detect orphaned symbols (in DB but not in watchlist)
+        const orphaned = stats.symbols.filter(s => !watchlist.includes(s));
+        setOrphanedSymbols(orphaned);
+    };
+
+    useEffect(() => {
+        loadGlobalStats();
+    }, [watchlist]);
+
+    const handleClearAllCache = async () => {
+        if (confirmClearAll) {
+            await db.clearCache();
+            await loadGlobalStats();
+            setConfirmClearAll(false);
+        } else {
+            setConfirmClearAll(true);
+            setTimeout(() => setConfirmClearAll(false), 3000);
+        }
+    };
+
+    const handlePurgeOrphaned = async () => {
+        setIsPurging(true);
+        try {
+            await db.purgeOrphanedData(watchlist);
+            await loadGlobalStats();
+        } finally {
+            setIsPurging(false);
+        }
+    };
+
+    const formatSize = (bytes: number): string => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
 
     const syncStatusColor = (symbol: string) => {
         if (syncProgress === 100) return 'text-[#10b981]';
@@ -225,20 +269,63 @@ const DataReadinessHub: React.FC = () => {
                 <SyncStatusIndicator variant="expanded" />
             </SidebarSection>
 
-            {/* Storage Stats Section - Mocked for now */}
+            {/* Storage Health Section - Real Stats */}
             <SidebarSection title="Storage Health">
                 <div className="grid grid-cols-2 gap-2">
                     <div className="bg-white/5 rounded p-2 flex flex-col items-center">
-                        <span className="text-[14px] font-bold text-white">{(watchlist.length * 7 * 2000 / 1000).toFixed(1)}k</span>
+                        <span className="text-[14px] font-bold text-white">
+                            {globalStats ? `${(globalStats.totalCandles / 1000).toFixed(1)}k` : '...'}
+                        </span>
                         <span className="text-[9px] text-white/40">Candles</span>
                     </div>
                     <div className="bg-white/5 rounded p-2 flex flex-col items-center">
-                        <span className="text-[14px] font-bold text-white">~5MB</span>
+                        <span className="text-[14px] font-bold text-white">
+                            {globalStats ? formatSize(globalStats.estimatedSizeBytes) : '...'}
+                        </span>
                         <span className="text-[9px] text-white/40">Disk Est.</span>
                     </div>
+                    <div className="bg-white/5 rounded p-2 flex flex-col items-center">
+                        <span className="text-[14px] font-bold text-white">
+                            {globalStats?.uniqueSymbols || 0}
+                        </span>
+                        <span className="text-[9px] text-white/40">Symbols</span>
+                    </div>
+                    <div className="bg-white/5 rounded p-2 flex flex-col items-center">
+                        <span className={`text-[14px] font-bold ${orphanedSymbols.length > 0 ? 'text-yellow-400' : 'text-white'}`}>
+                            {orphanedSymbols.length}
+                        </span>
+                        <span className="text-[9px] text-white/40">Orphaned</span>
+                    </div>
                 </div>
-                <button className="w-full py-1.5 mt-2 rounded bg-white/5 text-[10px] text-white/40 hover:bg-red-500/20 hover:text-red-300 transition-colors">
-                    Clear Cache
+
+                {/* Orphaned Data Warning */}
+                {orphanedSymbols.length > 0 && (
+                    <div className="mt-2 p-2 bg-yellow-500/10 border border-yellow-500/20 rounded">
+                        <div className="text-[10px] text-yellow-400 font-medium mb-1">Hidden Data</div>
+                        <div className="text-[9px] text-white/50 mb-2">
+                            {orphanedSymbols.slice(0, 3).join(', ')}
+                            {orphanedSymbols.length > 3 && ` +${orphanedSymbols.length - 3} more`}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handlePurgeOrphaned}
+                            disabled={isPurging}
+                            className="w-full py-1 rounded bg-yellow-500/20 text-[9px] text-yellow-300 hover:bg-yellow-500/30 disabled:opacity-50"
+                        >
+                            {isPurging ? 'Purging...' : 'Purge Orphaned Data'}
+                        </button>
+                    </div>
+                )}
+
+                <button
+                    type="button"
+                    onClick={handleClearAllCache}
+                    className={`w-full py-1.5 mt-2 rounded text-[10px] transition-colors ${confirmClearAll
+                            ? 'bg-red-500/30 text-red-300'
+                            : 'bg-white/5 text-white/40 hover:bg-red-500/20 hover:text-red-300'
+                        }`}
+                >
+                    {confirmClearAll ? 'Click Again to Confirm' : 'Clear All Cache'}
                 </button>
             </SidebarSection>
         </div>
@@ -246,3 +333,4 @@ const DataReadinessHub: React.FC = () => {
 };
 
 export default DataReadinessHub;
+
