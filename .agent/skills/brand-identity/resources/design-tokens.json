@@ -1,0 +1,63 @@
+{
+    "colors": {
+        "background": {
+            "deep": "#000000",
+            "surface": "#121212",
+            "mica": "rgba(14, 14, 14, 0.75)"
+        },
+        "brand": {
+            "accent": "#C1B4FF",
+            "accent_muted": "rgba(193, 180, 255, 0.4)"
+        },
+        "text": {
+            "primary": "#ffffff",
+            "primary_muted": "rgba(255, 255, 255, 0.8)",
+            "secondary": "#8E8E93",
+            "metadata": "rgba(255, 255, 255, 0.3)",
+            "secondary_info": "rgba(255, 255, 255, 0.4)",
+            "action": "rgba(255, 255, 255, 0.6)"
+        },
+        "status": {
+            "ready": "#10b981",
+            "active": "#facc15",
+            "error": "#ef4444"
+        },
+        "border": {
+            "default": "rgba(255, 255, 255, 0.08)",
+            "subtle": "rgba(255, 255, 255, 0.04)",
+            "ultra_subtle": "rgba(255, 255, 255, 0.02)"
+        }
+    },
+    "typography": {
+        "families": {
+            "sans": "Inter, system-ui, sans-serif",
+            "mono": "JetBrains Mono, monospace"
+        },
+        "sizes": {
+            "section_title": "12px",
+            "primary_data": "11px",
+            "metadata": "10px",
+            "secondary_info": "10px",
+            "action": "11px"
+        },
+        "weights": {
+            "normal": "400",
+            "medium": "500",
+            "bold": "700"
+        }
+    },
+    "layout": {
+        "radii": {
+            "sm": "2px"
+        },
+        "spacing": {
+            "section_gap": "24px",
+            "horizontal_padding": "20px",
+            "nested_padding": "12px"
+        },
+        "heights": {
+            "row": "32px",
+            "header": "28px"
+        }
+    }
+}
