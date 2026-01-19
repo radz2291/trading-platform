@@ -110,7 +110,31 @@ test('Professional MTF Sync: Higher timeframe candle shows "forming" state', () 
     assertEquals(visible[0].time, 1500, 'Forming candle should start at 1500');
 });
 
-// If the above tests pass, we'll add the "Live Forming" test next.
-// For now, these define the "Strict" version of MTF Sync.
+test('Best Available Truth: Build 1h from M15 when M1 is missing', () => {
+    // 1h candle starts at 3600 (01:00:00)
+    // We have M15 data for 3600, 4500 (01:00, 01:15)
+    // We are at 4800 (01:20:00)
+    const m15Data: Candle[] = [
+        { time: 3600, open: 100, high: 105, low: 95, close: 102 },
+        { time: 4500, open: 102, high: 110, low: 100, close: 108 }
+    ];
+    const complexHistory = {
+        '1h': [{ time: 3600, open: 100, high: 120, low: 80, close: 110 }], // Historical
+        '15m': m15Data
+        // M1 IS EMPTY
+    };
+    const engine = new ReplayEngine(complexHistory);
+
+    // At 4800, we expect a forming 1h candle built from the two 15m candles
+    const visible = engine.getVisibleHistory('1h', 4800);
+
+    assertEquals(visible.length, 1, 'Should have 1 forming 1h candle');
+    const forming = visible[0];
+    assertEquals(forming.time, 3600, 'Forming candle starts at 3600');
+    assertEquals(forming.open, 100, 'Open from first M15');
+    assertEquals(forming.high, 110, 'High is max of M15s');
+    assertEquals(forming.low, 95, 'Low is min of M15s');
+    assertEquals(forming.close, 108, 'Close from last M15');
+});
 
 finish();

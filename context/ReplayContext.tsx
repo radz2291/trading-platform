@@ -49,9 +49,9 @@ export class ReplayEngine {
     }
 
     /**
-     * Professional MTF Filter with Dynamic Aggregator
+     * Professional MTF Filter with Best Available Truth (Cascading Aggregation)
      * 1. Get closed candles where time + dur <= currentTime
-     * 2. Build the "forming" candle from 1m ticks for the current interval
+     * 2. Build the "forming" candle from the most granular available LTF ticks
      */
     getVisibleHistory(timeframe: Timeframe, currentTime: number): Candle[] {
         const data = this.history[timeframe] || [];
@@ -60,30 +60,36 @@ export class ReplayEngine {
         // 1. Closed candles
         const closed = data.filter(c => c.time + dur <= currentTime);
 
-        // 2. Forming candle (only for timeframes > 1m)
+        // 2. Forming candle
         if (timeframe === '1m') {
-            // For 1m, "forming" is just the current candle if we are at or past its start
-            // but the user expects the active price to move.
-            // Let's see if we have 1m data for this exact timestamp
             const current1m = (this.history['1m'] || []).find(c => c.time === currentTime);
             if (current1m) return [...closed, current1m];
             return closed;
         }
 
-        // For HTF (5m, 1h, etc.)
-        const periodStart = Math.floor(currentTime / dur) * dur;
-        const ticks = (this.history['1m'] || []).filter(c => c.time >= periodStart && c.time <= currentTime);
+        // Find the best available sub-timeframe for aggregation
+        const tfs: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mn'];
+        const currentIdx = tfs.indexOf(timeframe);
+        const subTfs = tfs.slice(0, currentIdx).reverse(); // Try most granular first: ..., 15m, 5m, 1m
 
-        if (ticks.length > 0) {
-            const forming: Candle = {
-                time: periodStart,
-                open: ticks[0].open,
-                high: Math.max(...ticks.map(t => t.high)),
-                low: Math.min(...ticks.map(t => t.low)),
-                close: ticks[ticks.length - 1].close,
-                volume: ticks.reduce((sum, t) => sum + (t.volume || 0), 0)
-            };
-            return [...closed, forming];
+        const periodStart = Math.floor(currentTime / dur) * dur;
+
+        for (const subTf of subTfs) {
+            const subData = this.history[subTf] || [];
+            const subDur = TF_SECONDS[subTf];
+            const ticks = subData.filter(c => c.time >= periodStart && c.time <= currentTime);
+
+            if (ticks.length > 0) {
+                const forming: Candle = {
+                    time: periodStart,
+                    open: ticks[0].open,
+                    high: Math.max(...ticks.map(t => t.high)),
+                    low: Math.min(...ticks.map(t => t.low)),
+                    close: ticks[ticks.length - 1].close,
+                    volume: ticks.reduce((sum, t) => sum + (t.volume || 0), 0)
+                };
+                return [...closed, forming];
+            }
         }
 
         return closed;
@@ -97,9 +103,10 @@ export class ReplayEngine {
 interface ReplayState {
     isReplayMode: boolean;
     currentTime: number;
-    currentTimeframe: Timeframe;
     isPlaying: boolean;
     speed: number;
+    allHistories: Record<string, Candle[]>; // Cache for MTF aggregation
+    currentTimeframe: Timeframe;
 }
 
 interface ReplayContextType {
@@ -130,6 +137,7 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentTimeframe: '1m',
         isPlaying: false,
         speed: 1, // candles per second (approx)
+        allHistories: {}
     });
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -138,6 +146,43 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     useEffect(() => {
         setState(prev => ({ ...prev, currentTimeframe: dataState.currentTimeframe }));
     }, [dataState.currentTimeframe]);
+
+    // Cache historical data for all timeframes to support MTF aggregation
+    useEffect(() => {
+        if (dataState.history.length > 0) {
+            setState(prev => ({
+                ...prev,
+                allHistories: {
+                    ...prev.allHistories,
+                    [dataState.currentTimeframe]: dataState.history
+                }
+            }));
+        }
+    }, [dataState.history, dataState.currentTimeframe]);
+
+    // Reset cache on symbol change
+    useEffect(() => {
+        setState(prev => ({ ...prev, allHistories: {} }));
+    }, [dataState.currentSymbol]);
+
+    // Preload 1m history whenever replay mode is active to ensure MTF aggregation works
+    useEffect(() => {
+        if (state.isReplayMode && dataState.currentSymbol) {
+            const loadM1 = async () => {
+                const m1Data = await db.getCandles(dataState.currentSymbol, '1m', 5000);
+                if (m1Data.length > 0) {
+                    setState(prev => ({
+                        ...prev,
+                        allHistories: {
+                            ...prev.allHistories,
+                            '1m': m1Data
+                        }
+                    }));
+                }
+            };
+            loadM1();
+        }
+    }, [state.isReplayMode, dataState.currentSymbol]);
 
     const toggleReplay = useCallback((startTime?: number) => {
         setState(prev => {

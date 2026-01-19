@@ -20,7 +20,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
 
   // Replay Engine Instance (persists between renders)
-  const engine = useMemo(() => new ReplayEngine({ [replayState.currentTimeframe || '1m']: data }), [data, replayState.currentTimeframe]);
+  const engine = useMemo(() => new ReplayEngine(replayState.allHistories), [replayState.allHistories]);
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
