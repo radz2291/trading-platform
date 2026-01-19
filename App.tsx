@@ -2,17 +2,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Timeframe } from './types';
 import TradingViewChart from './components/TradingViewChart';
-import ReplayControls from './components/ReplayControls';
+import { ReplayToolbar } from './components/ReplayToolbar';
 import DrawingToolbar from './components/DrawingToolbar';
 import Layout from './components/Layout';
 import Sidebar from './components/Sidebar';
+import { SyncManager } from './services/SyncManager';
 import { Navigation } from './components/ui/Navigation';
 import SyncStatusIndicator from './components/SyncStatusIndicator';
 import { CombinedProvider, useData, useUI, useWatchlist, TIMEFRAMES } from './context';
+import { useReplay } from './context/ReplayContext';
 
 const AppContent: React.FC = () => {
   const { state: dataState, setSymbol, setTimeframe } = useData();
-  const { state: uiState, toggleReplay, setPlayPause, stepReplay, setDrawingTool } = useUI();
+  const { state: uiState, setDrawingTool } = useUI();
   const { watchlist } = useWatchlist();
 
   const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'stats' | 'data'>('chart');
@@ -31,10 +33,6 @@ const AppContent: React.FC = () => {
     return () => mediaQuery.removeEventListener('change', handleMediaQueryChange);
   }, []);
 
-  const visibleCandles = useMemo(() => {
-    if (!uiState.isReplayMode) return dataState.history;
-    return dataState.history.slice(0, uiState.replayIndex);
-  }, [dataState.history, uiState.isReplayMode, uiState.replayIndex]);
 
   const currentAsset = useMemo(() => {
     const found = dataState.availableAssets.find(a => a.id === dataState.currentSymbol);
@@ -152,13 +150,11 @@ const AppContent: React.FC = () => {
         </div>
 
         <div className="flex-1 min-h-0 relative" onClick={() => setActiveMenu(null)}>
-          <TradingViewChart data={visibleCandles} symbol={dataState.currentSymbol} activeIndicators={uiState.activeIndicators} />
+          <TradingViewChart data={dataState.history} symbol={dataState.currentSymbol} activeIndicators={uiState.activeIndicators} />
           {isDrawingToolbarVisible && <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />}
-          {uiState.isReplayMode && (
-            <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30">
-              <ReplayControls isPlaying={uiState.isPlaying} onPlayPause={() => setPlayPause(!uiState.isPlaying)} onStep={stepReplay} onStop={() => toggleReplay()} />
-            </div>
-          )}
+          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 min-w-[300px]">
+            <ReplayToolbar />
+          </div>
         </div>
       </main>
     </Layout>

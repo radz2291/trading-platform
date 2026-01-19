@@ -1,20 +1,26 @@
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
-import { Candle, IndicatorType } from '../types';
+import { Candle, IndicatorType, Timeframe } from '../types';
 import { theme } from '../config/theme';
+import { useReplay, ReplayEngine } from '../context/ReplayContext';
 
 interface TradingViewChartProps {
-  data: Candle[];
+  data: Candle[]; // Full buffered history
   symbol: string;
   activeIndicators: IndicatorType[];
 }
 
 const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activeIndicators }) => {
+  const { state: replayState } = useReplay();
+
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const areaSeriesRef = useRef<ISeriesApi<'Area'> | null>(null);
+  const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
+
+  // Replay Engine Instance (persists between renders)
+  const engine = useMemo(() => new ReplayEngine({ [replayState.currentTimeframe || '1m']: data }), [data, replayState.currentTimeframe]);
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -39,8 +45,10 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
         horzLine: { color: theme.chart.crosshair.lineColor, width: theme.chart.crosshair.lineWidth, labelVisible: true },
       },
       timeScale: {
-        visible: false,
+        visible: true, // Re-enable for professional feel
         borderVisible: false,
+        timeVisible: true,
+        secondsVisible: false,
       },
       rightPriceScale: {
         borderVisible: false,
@@ -56,7 +64,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     });
 
     chartRef.current = chart;
-    (chartRef as any).current.mainSeries = candlestickSeries;
+    candlestickSeriesRef.current = candlestickSeries;
 
     const resizeObserver = new ResizeObserver(entries => {
       if (entries.length === 0 || !entries[0].contentRect) return;
@@ -72,37 +80,52 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     };
   }, []);
 
-  // Update Main Data
+  // Update Data based on Replay State
   useEffect(() => {
-    const mainSeries = (chartRef as any).current?.mainSeries;
-    if (!mainSeries || !data.length) return;
+    if (!candlestickSeriesRef.current || !data.length) return;
 
-    mainSeries.setData(data);
+    if (!replayState.isReplayMode) {
+      candlestickSeriesRef.current.setData(data);
+    } else {
+      // Professional MTF Filtering & Formation logic
+      // Note: We need the 1m history to build forming candles
+      // For this phase, we assume the 'data' passed is for the current timeframe
+      // In a real MTF setup, the engine would need the 1m buffer too
+      const visible = engine.getVisibleHistory(replayState.currentTimeframe || '1m', replayState.currentTime);
 
-    // Auto-scroll to latest if in replay mode or simple view
-    chartRef.current?.timeScale().fitContent();
-  }, [data]);
+      // Use setData for the bulk, then we could use update for the VERY last if it's changing fast
+      candlestickSeriesRef.current.setData(visible);
+    }
+
+    // Auto-scroll to latest
+    chartRef.current?.timeScale().scrollToPosition(0, false);
+  }, [data, replayState.isReplayMode, replayState.currentTime, replayState.currentTimeframe, engine]);
 
   // Update Indicators
   useEffect(() => {
-    if (!chartRef.current || !data.length) return;
+    if (!chartRef.current || !candlestickSeriesRef.current) return;
 
     // Remove existing indicator series
     indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
     indicatorSeriesRef.current.clear();
 
+    // Get the currently visible data (same as chart)
+    const visibleData = replayState.isReplayMode
+      ? engine.getVisibleHistory(replayState.currentTimeframe || '1m', replayState.currentTime)
+      : data;
+
     activeIndicators.forEach(type => {
       const period = parseInt(type.split('_')[1] || '20');
       const series = chartRef.current!.addLineSeries({
-        color: theme.indicators[type],
+        color: theme.indicators[type] || '#C1B4FF',
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
       });
 
-      const indicatorData = data.map((cand, idx) => {
+      const indicatorData = visibleData.map((cand, idx) => {
         if (idx < period) return null;
-        const slice = data.slice(idx - period, idx);
+        const slice = visibleData.slice(idx - period, idx);
         const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
         return { time: cand.time, value: avg };
       }).filter(d => d !== null);
@@ -110,7 +133,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
       series.setData(indicatorData as any);
       indicatorSeriesRef.current.set(type, series);
     });
-  }, [activeIndicators, data]);
+  }, [activeIndicators, data, replayState.currentTime, replayState.isReplayMode, replayState.currentTimeframe, engine]);
 
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>

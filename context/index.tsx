@@ -2,6 +2,7 @@ import React, { ReactNode } from 'react';
 import { DataProvider } from './DataContext';
 import { UIProvider } from './UIContext';
 import { WatchlistProvider } from './WatchlistContext';
+import { ReplayProvider } from './ReplayContext';
 
 /**
  * CombinedProvider wraps all context providers in the correct order.
@@ -12,7 +13,9 @@ export const CombinedProvider: React.FC<{ children: ReactNode }> = ({ children }
         <DataProvider>
             <WatchlistProvider>
                 <UIProviderWithData>
-                    {children}
+                    <ReplayProvider>
+                        {children}
+                    </ReplayProvider>
                 </UIProviderWithData>
             </WatchlistProvider>
         </DataProvider>
@@ -38,3 +41,4 @@ const UIProviderWithData: React.FC<{ children: ReactNode }> = ({ children }) => 
 export { useData, TIMEFRAMES } from './DataContext';
 export { useUI } from './UIContext';
 export { useWatchlist } from './WatchlistContext';
+export { useReplay } from './ReplayContext';

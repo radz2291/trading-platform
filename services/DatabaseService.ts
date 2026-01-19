@@ -115,7 +115,7 @@ export class AraDatabase extends Dexie {
     }
 
     async getSymbolStats(symbol: string): Promise<Record<string, { count: number; start: number; end: number }>> {
-        const timeframes = ['1m', '5m', '15m', '1h', '4h', '1d'];
+        const timeframes = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mn'];
         const stats: Record<string, { count: number; start: number; end: number }> = {};
 
         for (const tf of timeframes) {
