@@ -62,7 +62,7 @@ export const ReplayToolbar: React.FC = () => {
 
             <div className="flex items-center gap-3">
                 <div className="flex items-center bg-black/30 rounded p-0.5 border border-white/5">
-                    {[1, 5, 10].map(s => (
+                    {[1, 5, 10, 100, 1000].map(s => (
                         <button
                             key={s}
                             onClick={() => setSpeed(s)}

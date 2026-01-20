@@ -147,6 +147,20 @@ export class SyncManager {
     }
 
     /**
+     * Ensure 1m data is available for replay (Universal Price Sync fuel).
+     * Bumps 1m sync for the symbol to 'realtime' priority.
+     */
+    ensureReplayFuel(symbol: string): void {
+        console.log(`[SyncManager] Ensuring replay fuel (1m) for ${symbol}`);
+        this.enqueue({
+            symbol,
+            timeframe: '1m',
+            priority: 'realtime',
+            options: { limit: 5000 } // Larger limit for backtesting depth
+        });
+    }
+
+    /**
      * Get current sync state (for UI display).
      */
     getState(): SyncState {

@@ -137,4 +137,35 @@ test('Best Available Truth: Build 1h from M15 when M1 is missing', () => {
     assertEquals(forming.close, 108, 'Close from last M15');
 });
 
+// =============================================================================
+// TF-Aligned Time Utility Tests
+// =============================================================================
+
+function alignTimeToTF(rawTime: number, tfSeconds: number): number {
+    return Math.floor(rawTime / tfSeconds) * tfSeconds;
+}
+
+test('alignTimeToTF snaps to 15m boundaries', () => {
+    const TF_15M = 900; // 15 minutes in seconds
+
+    // 3700 is 01:01:40 - should snap to 3600 (01:00:00)
+    assertEquals(alignTimeToTF(3700, TF_15M), 3600, 'Should snap 3700 to 3600');
+
+    // 4500 is 01:15:00 - should stay at 4500
+    assertEquals(alignTimeToTF(4500, TF_15M), 4500, 'Should keep aligned time unchanged');
+
+    // 5399 is 01:29:59 - should snap to 4500 (01:15:00)
+    assertEquals(alignTimeToTF(5399, TF_15M), 4500, 'Should snap 5399 to 4500');
+});
+
+test('alignTimeToTF snaps to 1h boundaries', () => {
+    const TF_1H = 3600; // 1 hour in seconds
+
+    // 3700 is 01:01:40 - should snap to 3600 (01:00:00)
+    assertEquals(alignTimeToTF(3700, TF_1H), 3600, 'Should snap to hour start');
+
+    // 7199 is 01:59:59 - should snap to 3600 (01:00:00)
+    assertEquals(alignTimeToTF(7199, TF_1H), 3600, 'Should snap 7199 to 3600');
+});
+
 finish();

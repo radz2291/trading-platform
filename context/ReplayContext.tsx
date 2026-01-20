@@ -220,21 +220,33 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const jumpToRandomTime = useCallback(async () => {
         const stats = await db.getSymbolStats(dataState.currentSymbol);
-        const m1 = stats['1m'];
-        if (!m1 || m1.count < 200) return;
+        const currentTf = state.currentTimeframe;
+        const tfStats = stats[currentTf];
 
-        // Pick a random time between start and 100 mins before end
-        const range = m1.end - m1.start - (100 * 60);
+        // Fallback: if current TF has no data, try M1
+        const effectiveStats = tfStats && tfStats.count >= 10 ? tfStats : stats['1m'];
+        if (!effectiveStats || effectiveStats.count < 10) return;
+
+        const tfSeconds = TF_SECONDS[currentTf];
+
+        // Leave buffer at the end (10 candles worth)
+        const buffer = tfSeconds * 10;
+        const range = effectiveStats.end - effectiveStats.start - buffer;
+        if (range <= 0) return;
+
         const randomOffset = Math.floor(Math.random() * range);
-        const randomTime = m1.start + randomOffset;
+        const rawRandomTime = effectiveStats.start + randomOffset;
+
+        // Align to current timeframe boundaries
+        const alignedTime = Math.floor(rawRandomTime / tfSeconds) * tfSeconds;
 
         setState(prev => ({
             ...prev,
             isReplayMode: true,
             isPlaying: false,
-            currentTime: randomTime
+            currentTime: alignedTime
         }));
-    }, [dataState.currentSymbol]);
+    }, [dataState.currentSymbol, state.currentTimeframe]);
 
     const setSpeed = useCallback((speed: number) => {
         setState(prev => ({ ...prev, speed }));

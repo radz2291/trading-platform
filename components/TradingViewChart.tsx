@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Candle, IndicatorType, Timeframe } from '../types';
 import { theme } from '../config/theme';
-import { useReplay, ReplayEngine } from '../context/ReplayContext';
+import { useReplay, ReplayEngine, TF_SECONDS } from '../context/ReplayContext';
+import { ChartOverlay, ChartOverlayMessage } from './ChartOverlay';
 
 interface TradingViewChartProps {
   data: Candle[]; // Full buffered history
@@ -135,9 +136,42 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     });
   }, [activeIndicators, data, replayState.currentTime, replayState.isReplayMode, replayState.currentTimeframe, engine]);
 
+  // Compute overlay messages based on state
+  const overlayMessages = useMemo<ChartOverlayMessage[]>(() => {
+    const msgs: ChartOverlayMessage[] = [];
+
+    if (!data || data.length === 0) {
+      msgs.push({ type: 'warning', text: `No data for ${symbol}` });
+    }
+
+    if (replayState.isReplayMode) {
+      const m1Data = replayState.allHistories?.['1m'] || [];
+      const currentTf = replayState.currentTimeframe;
+
+      // Check if we're using M1 for live building
+      if (currentTf !== '1m' && m1Data.length === 0) {
+        msgs.push({ type: 'info', text: 'Closed Only (no M1 data)' });
+      } else if (currentTf !== '1m' && m1Data.length > 0) {
+        msgs.push({ type: 'info', text: 'Live Building' });
+      }
+
+      // Check for end of data
+      if (data.length > 0) {
+        const lastCandle = data[data.length - 1];
+        const tfSeconds = TF_SECONDS[currentTf];
+        if (replayState.currentTime >= lastCandle.time + tfSeconds) {
+          msgs.push({ type: 'warning', text: 'End of available data' });
+        }
+      }
+    }
+
+    return msgs;
+  }, [data, symbol, replayState.isReplayMode, replayState.allHistories, replayState.currentTimeframe, replayState.currentTime]);
+
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>
       <div ref={chartContainerRef} className="w-full h-full" />
+      <ChartOverlay messages={overlayMessages} />
     </div>
   );
 };
