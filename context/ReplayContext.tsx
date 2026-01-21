@@ -76,7 +76,6 @@ export class ReplayEngine {
 
         for (const subTf of subTfs) {
             const subData = this.history[subTf] || [];
-            const subDur = TF_SECONDS[subTf];
             const ticks = subData.filter(c => c.time >= periodStart && c.time <= currentTime);
 
             if (ticks.length > 0) {
@@ -94,6 +93,21 @@ export class ReplayEngine {
 
         return closed;
     }
+
+    /**
+     * Finds the next valid timestamp where data exists across any timeframe.
+     * Prevents "Ghost Candles" by ensuring the clock only lands on actual data points during gaps.
+     */
+    findNextValidTime(currentTime: number): number | null {
+        const allCandles = Object.values(this.history).flat();
+        if (allCandles.length === 0) return null;
+
+        const nextCandles = allCandles
+            .filter(c => c.time > currentTime)
+            .sort((a, b) => a.time - b.time);
+
+        return nextCandles.length > 0 ? nextCandles[0].time : null;
+    }
 }
 
 // =============================================================================
@@ -107,6 +121,7 @@ interface ReplayState {
     speed: number;
     allHistories: Record<string, Candle[]>; // Cache for MTF aggregation
     currentTimeframe: Timeframe;
+    skipGaps: boolean;
 }
 
 interface ReplayContextType {
@@ -118,6 +133,7 @@ interface ReplayContextType {
     seek: (time: number) => void;
     jumpToRandomTime: () => void;
     setSpeed: (speed: number) => void;
+    setSkipGaps: (skip: boolean) => void;
 }
 
 // =============================================================================
@@ -137,7 +153,8 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentTimeframe: '1m',
         isPlaying: false,
         speed: 1, // candles per second (approx)
-        allHistories: {}
+        allHistories: {},
+        skipGaps: true
     });
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -148,15 +165,25 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [dataState.currentTimeframe]);
 
     // Cache historical data for all timeframes to support MTF aggregation
+    // Defensive check: Only cache if history matches current timeframe to avoid race conditions
     useEffect(() => {
-        if (dataState.history.length > 0) {
-            setState(prev => ({
-                ...prev,
-                allHistories: {
-                    ...prev.allHistories,
-                    [dataState.currentTimeframe]: dataState.history
-                }
-            }));
+        const history = dataState.history;
+        const tf = dataState.currentTimeframe;
+
+        if (history.length > 1) {
+            const actualInterval = history[1].time - history[0].time;
+            const expectedInterval = TF_SECONDS[tf];
+
+            // Only cache if the data periodicity matches the timeframe label
+            if (actualInterval === expectedInterval) {
+                setState(prev => ({
+                    ...prev,
+                    allHistories: {
+                        ...prev.allHistories,
+                        [tf]: history
+                    }
+                }));
+            }
         }
     }, [dataState.history, dataState.currentTimeframe]);
 
@@ -208,10 +235,26 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const pause = useCallback(() => setState(prev => ({ ...prev, isPlaying: false })), []);
 
     const step = useCallback((direction: number) => {
-        setState(prev => ({
-            ...prev,
-            currentTime: prev.currentTime + (direction * 60)
-        }));
+        setState(prev => {
+            const nextTime = prev.currentTime + (direction * 60);
+
+            // If skipping gaps and moving forward, jump to next data
+            if (prev.skipGaps && direction > 0) {
+                const engine = new ReplayEngine(prev.allHistories);
+                const visible = engine.getVisibleHistory(prev.currentTimeframe, nextTime);
+
+                // If no data at exactly nextTime, find next
+                if (visible.length === 0 || visible[visible.length - 1].time < nextTime) {
+                    const jumpTime = engine.findNextValidTime(prev.currentTime);
+                    if (jumpTime) return { ...prev, currentTime: jumpTime };
+                }
+            }
+
+            return {
+                ...prev,
+                currentTime: nextTime
+            };
+        });
     }, []);
 
     const seek = useCallback((time: number) => {
@@ -248,6 +291,10 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }));
     }, [dataState.currentSymbol, state.currentTimeframe]);
 
+    const setSkipGaps = useCallback((skipGaps: boolean) => {
+        setState(prev => ({ ...prev, skipGaps }));
+    }, []);
+
     const setSpeed = useCallback((speed: number) => {
         setState(prev => ({ ...prev, speed }));
     }, []);
@@ -273,8 +320,9 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         step,
         seek,
         jumpToRandomTime,
-        setSpeed
-    }), [state, toggleReplay, play, pause, step, seek, jumpToRandomTime, setSpeed]);
+        setSpeed,
+        setSkipGaps
+    }), [state, toggleReplay, play, pause, step, seek, jumpToRandomTime, setSpeed, setSkipGaps]);
 
     return <ReplayContext.Provider value={value}>{children}</ReplayContext.Provider>;
 };

@@ -81,60 +81,118 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
     };
   }, []);
 
+  // Tracking refs for optimized rendering
+  const prevSymbolRef = useRef<string>(symbol);
+  const prevTfRef = useRef<string | undefined>(undefined);
+  const prevDataLengthRef = useRef<number>(0);
+  const prevLastTimeRef = useRef<number>(0);
+
   // Update Data based on Replay State
   useEffect(() => {
     if (!candlestickSeriesRef.current || !data.length) return;
 
+    const currentTf = replayState.currentTimeframe || '1m';
+    const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
+
     if (!replayState.isReplayMode) {
       candlestickSeriesRef.current.setData(data);
+      prevDataLengthRef.current = data.length;
+      if (data.length > 0) prevLastTimeRef.current = data[data.length - 1].time;
     } else {
-      // Professional MTF Filtering & Formation logic
-      // Note: We need the 1m history to build forming candles
-      // For this phase, we assume the 'data' passed is for the current timeframe
-      // In a real MTF setup, the engine would need the 1m buffer too
-      const visible = engine.getVisibleHistory(replayState.currentTimeframe || '1m', replayState.currentTime);
+      const visible = engine.getVisibleHistory(currentTf, replayState.currentTime);
+      const lastCandle = visible.length > 0 ? visible[visible.length - 1] : null;
 
-      // Use setData for the bulk, then we could use update for the VERY last if it's changing fast
-      candlestickSeriesRef.current.setData(visible);
+      // TEMPORAL GUARD (Review 008 Section E): 
+      // Lightweight-charts throws if updating with an older timestamp.
+      const isReverseJump = lastCandle && lastCandle.time < prevLastTimeRef.current;
+      const needsFullRefresh = isMajorChange || isReverseJump || Math.abs(visible.length - prevDataLengthRef.current) > 1;
+
+      if (needsFullRefresh) {
+        candlestickSeriesRef.current.setData(visible);
+      } else if (lastCandle) {
+        // Safe monotonic update
+        candlestickSeriesRef.current.update(lastCandle);
+      }
+
+      if (lastCandle) prevLastTimeRef.current = lastCandle.time;
+      prevDataLengthRef.current = visible.length;
     }
+
+    // Update tracking refs
+    prevSymbolRef.current = symbol;
+    prevTfRef.current = currentTf;
 
     // Auto-scroll to latest
     chartRef.current?.timeScale().scrollToPosition(0, false);
-  }, [data, replayState.isReplayMode, replayState.currentTime, replayState.currentTimeframe, engine]);
+  }, [data, replayState.isReplayMode, replayState.currentTime, replayState.currentTimeframe, engine, symbol]);
 
   // Update Indicators
   useEffect(() => {
     if (!chartRef.current || !candlestickSeriesRef.current) return;
 
-    // Remove existing indicator series
-    indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
-    indicatorSeriesRef.current.clear();
+    const currentTf = replayState.currentTimeframe || '1m';
+    const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
 
     // Get the currently visible data (same as chart)
     const visibleData = replayState.isReplayMode
-      ? engine.getVisibleHistory(replayState.currentTimeframe || '1m', replayState.currentTime)
+      ? engine.getVisibleHistory(currentTf, replayState.currentTime)
       : data;
 
+    if (isMajorChange) {
+      // Full rebuild on major change
+      indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
+      indicatorSeriesRef.current.clear();
+    }
+
     activeIndicators.forEach(type => {
+      let series = indicatorSeriesRef.current.get(type);
       const period = parseInt(type.split('_')[1] || '20');
-      const series = chartRef.current!.addLineSeries({
-        color: theme.indicators[type] || '#C1B4FF',
-        lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
 
-      const indicatorData = visibleData.map((cand, idx) => {
-        if (idx < period) return null;
-        const slice = visibleData.slice(idx - period, idx);
-        const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
-        return { time: cand.time, value: avg };
-      }).filter(d => d !== null);
+      if (!series) {
+        series = chartRef.current!.addLineSeries({
+          color: theme.indicators[type] || '#C1B4FF',
+          lineWidth: 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+        });
+        indicatorSeriesRef.current.set(type, series);
 
-      series.setData(indicatorData as any);
-      indicatorSeriesRef.current.set(type, series);
+        // Initial full data load for new series
+        const indicatorData = visibleData.map((cand, idx) => {
+          if (idx < period) return null;
+          const slice = visibleData.slice(idx - period + 1, idx + 1);
+          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
+          return { time: cand.time, value: avg };
+        }).filter(d => d !== null);
+        series.setData(indicatorData as any);
+      } else if (isMajorChange) {
+        // Full data refresh on major change even if series existed
+        const indicatorData = visibleData.map((cand, idx) => {
+          if (idx < period) return null;
+          const slice = visibleData.slice(idx - period + 1, idx + 1);
+          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
+          return { time: cand.time, value: avg };
+        }).filter(d => d !== null);
+        series.setData(indicatorData as any);
+      } else {
+        // OPTIMIZATION: Just update the latest point
+        if (visibleData.length >= period) {
+          const idx = visibleData.length - 1;
+          const slice = visibleData.slice(idx - period + 1, idx + 1);
+          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
+          series.update({ time: visibleData[idx].time, value: avg } as any);
+        }
+      }
     });
-  }, [activeIndicators, data, replayState.currentTime, replayState.isReplayMode, replayState.currentTimeframe, engine]);
+
+    // Handle removed indicators
+    indicatorSeriesRef.current.forEach((series, type) => {
+      if (!activeIndicators.includes(type as any)) {
+        chartRef.current?.removeSeries(series);
+        indicatorSeriesRef.current.delete(type);
+      }
+    });
+  }, [activeIndicators, data, replayState.currentTime, replayState.isReplayMode, replayState.currentTimeframe, engine, symbol]);
 
   // Compute overlay messages based on state
   const overlayMessages = useMemo<ChartOverlayMessage[]>(() => {
@@ -150,7 +208,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
 
       // Check if we're using M1 for live building
       if (currentTf !== '1m' && m1Data.length === 0) {
-        msgs.push({ type: 'info', text: 'Closed Only (no M1 data)' });
+        msgs.push({ type: 'info', text: 'Market Static: No granular data available' });
       } else if (currentTf !== '1m' && m1Data.length > 0) {
         msgs.push({ type: 'info', text: 'Live Building' });
       }
@@ -162,6 +220,16 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, activ
         if (replayState.currentTime >= lastCandle.time + tfSeconds) {
           msgs.push({ type: 'warning', text: 'End of available data' });
         }
+      }
+
+      // Check for Skip Gap jumps (Review 009)
+      const jumpThreshold = TF_SECONDS[currentTf] * 2;
+      const actualDiff = replayState.currentTime - prevLastTimeRef.current;
+      if (replayState.isPlaying && prevLastTimeRef.current > 0 && actualDiff > jumpThreshold) {
+        const hours = Math.floor(actualDiff / 3600);
+        const mins = Math.floor((actualDiff % 3600) / 60);
+        const gapText = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+        msgs.push({ type: 'warning', text: `Skipping Gap: ${gapText}` });
       }
     }
 

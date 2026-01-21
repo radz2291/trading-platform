@@ -34,15 +34,16 @@ The Backtesting Engine suffers from a critical race condition during timeframe s
 *   **The Gap:** The engine defaults to the current timeframe's data. If the user is on H1 and replaying through a range where only H1 exists, the chart stops updating its right-most candle entirely until the hour closes.
 *   **Impact:** This lack of "Virtual Ticks" or "Last Price Memory" makes the chart feel broken/frozen, even though it is technically accurate to the database.
 
-### C. The "SetData Hammer" (Inefficient Rendering)
-*   **Observation:** [TradingViewChart.tsx](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/TradingViewChart.tsx#95-98) calls `candlestickSeries.setData()` on every single clock tick (every second during playback).
-*   **The Gap:** `setData` performs a full re-render of the chart series. While correct, it is computationally expensive for large buffers and contributes to the "glitchy feel during high-speed replay (100x+).
-*   **Impact:** UI jank during fast playback and unnecessary CPU overhead.
+### E. The "Chronological Consistency Trap" (Runtime Crash)
+*   **Observation:** During high-speed replay (1000x) or "Random Jumps", the application throws `Uncaught Error: Cannot update oldest data`.
+*   **The Gap:** The rendering optimization in [TradingViewChart.tsx](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/TradingViewChart.tsx#104-112) assumes that if history length hasn't changed by `> 1`, it is safe to use `series.update()`.
+*   **The Critical Failure:** In a replay system with data gaps, `update()` is a dangerous "fast-path". If the engine jumps from a "forming" candle (rendered at `10:00`) to a "closed" range where the latest candle is at `09:00` (due to a gap or random jump), the chart attempts to update the timeline "backwards".
+*   **Impact:** Fatal application crash. The optimization treats "Length" as a proxy for "Continuity", which is a fundamental logic error in non-linear temporal systems.
 
 ## 3. Structural Analysis
-The current architecture splits the "Truth of History" across two contexts: `DataContext` (manages IO and current TF) and `ReplayContext` (manages temporal navigation and MTF cache). 
+The current architecture splits the "Truth of History" across two contexts, but the **Critical Fragility** lies in the rendering bridge. 
 
-The reliance on `useData()` inside `ReplayContext` creates a **circular dependency in data flow** where components receive two versions of the same data: one via props from `DataContext` and one via `ReplayEngine` logic. This lack of a single "Truthful Aggregator" for the chart component is the core design flaw.
+The system lacks a **Temporal Guard**—a layer that ensures the UI never attempts a non-monotonic update. By delegating the decision of `update()` vs `setData()` to a component-level `useEffect` using shallow length-checks, the system invites chronological corruption whenever the Replay Engine encounters data scarcity or extreme speed.
 
 
 ---

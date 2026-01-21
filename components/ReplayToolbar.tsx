@@ -3,7 +3,7 @@ import React from 'react';
 import { useReplay } from '../context/ReplayContext';
 
 export const ReplayToolbar: React.FC = () => {
-    const { state, play, pause, step, toggleReplay, jumpToRandomTime, setSpeed } = useReplay();
+    const { state, play, pause, step, toggleReplay, jumpToRandomTime, setSpeed, setSkipGaps } = useReplay();
 
     if (!state.isReplayMode) {
         return (
@@ -79,6 +79,14 @@ export const ReplayToolbar: React.FC = () => {
                         {new Date(state.currentTime * 1000).toISOString().replace('T', ' ').substring(0, 19)}
                     </span>
                 </div>
+
+                <button
+                    onClick={() => setSkipGaps(!state.skipGaps)}
+                    className={`px-2 py-1 text-[10px] font-bold rounded border transition-all uppercase tracking-tight ${state.skipGaps ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'text-white/40 border-white/10 hover:text-white/60'}`}
+                    title={state.skipGaps ? "Gap skipping is ON" : "Gap skipping is OFF"}
+                >
+                    Skip Gaps
+                </button>
 
                 <button
                     onClick={jumpToRandomTime}
