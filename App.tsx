@@ -6,6 +6,8 @@ import { ReplayToolbar } from './components/ReplayToolbar';
 import DrawingToolbar from './components/DrawingToolbar';
 import { ChartWorkspace } from './components/ChartWorkspace';
 import { ChartWidget } from './components/ChartWidget';
+import { OverlayProvider } from './context/OverlayContext';
+import { OverlayContainer } from './components/OverlayContainer';
 import Layout from './components/Layout';
 import Sidebar from './components/Sidebar';
 import { SyncManager } from './services/SyncManager';
@@ -152,19 +154,21 @@ const AppContent: React.FC = () => {
         </div>
 
         <div className="flex-1 min-h-0 relative h-full" onClick={() => setActiveMenu(null)}>
-          <ChartWorkspace>
-            <TradingViewChart data={dataState.history} symbol={dataState.currentSymbol} activeIndicators={uiState.activeIndicators} />
+          <OverlayProvider>
+            <ChartWorkspace overlays={<OverlayContainer />}>
+              <TradingViewChart data={dataState.history} symbol={dataState.currentSymbol} activeIndicators={uiState.activeIndicators} />
 
-            {isDrawingToolbarVisible && (
-              <ChartWidget id="drawing-toolbar" initialPos="left-center">
-                <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />
+              {isDrawingToolbarVisible && (
+                <ChartWidget id="drawing-toolbar" initialPos="left-center">
+                  <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />
+                </ChartWidget>
+              )}
+
+              <ChartWidget id="replay-toolbar" initialPos="top-center">
+                <ReplayToolbar />
               </ChartWidget>
-            )}
-
-            <ChartWidget id="replay-toolbar" initialPos="top-center">
-              <ReplayToolbar />
-            </ChartWidget>
-          </ChartWorkspace>
+            </ChartWorkspace>
+          </OverlayProvider>
         </div>
       </main>
     </Layout>
