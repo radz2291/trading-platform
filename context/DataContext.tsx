@@ -173,7 +173,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const setTimeframe = useCallback((currentTimeframe: Timeframe) => {
         setState(prev => {
             saveSessionState(prev.currentSymbol, currentTimeframe);
-            return { ...prev, currentTimeframe };
+            return { ...prev, currentTimeframe, history: [], isLoading: true };
         });
         loadHistory(state.currentSymbol, currentTimeframe);
     }, [loadHistory, state.currentSymbol]);

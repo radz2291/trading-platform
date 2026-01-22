@@ -12,6 +12,12 @@ interface UIState {
     isPlaying: boolean;
     activeIndicators: IndicatorType[];
     activeDrawingTool: DrawingTool;
+    followMode: boolean;
+    chartSettings: {
+        timeframeStrategy: 'maintain-range' | 'maintain-count';
+        pricePrecision: number;
+        anchorPoint: 'center' | 'left' | 'right';
+    };
 }
 
 interface UIContextType {
@@ -22,6 +28,8 @@ interface UIContextType {
     stepReplay: () => void;
     setDrawingTool: (tool: DrawingTool) => void;
     setReplayIndex: (index: number) => void;
+    setFollowMode: (follow: boolean) => void;
+    updateChartSettings: (settings: Partial<UIState['chartSettings']>) => void;
 }
 
 // =============================================================================
@@ -45,6 +53,12 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
         isPlaying: false,
         activeIndicators: [],
         activeDrawingTool: 'cursor',
+        followMode: true,
+        chartSettings: {
+            timeframeStrategy: 'maintain-range',
+            pricePrecision: 2,
+            anchorPoint: 'center',
+        }
     });
 
     const timerRef = React.useRef<NodeJS.Timeout | null>(null);
@@ -88,6 +102,17 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
         setState(prev => ({ ...prev, replayIndex: index }));
     }, []);
 
+    const setFollowMode = useCallback((followMode: boolean) => {
+        setState(prev => ({ ...prev, followMode }));
+    }, []);
+
+    const updateChartSettings = useCallback((settings: Partial<UIState['chartSettings']>) => {
+        setState(prev => ({
+            ...prev,
+            chartSettings: { ...prev.chartSettings, ...settings }
+        }));
+    }, []);
+
     // Playback Effect
     React.useEffect(() => {
         if (state.isPlaying && state.isReplayMode) {
@@ -109,7 +134,9 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
         stepReplay,
         setDrawingTool,
         setReplayIndex,
-    }), [state, toggleReplay, toggleIndicator, setPlayPause, stepReplay, setDrawingTool, setReplayIndex]);
+        setFollowMode,
+        updateChartSettings,
+    }), [state, toggleReplay, toggleIndicator, setPlayPause, stepReplay, setDrawingTool, setReplayIndex, setFollowMode, updateChartSettings]);
 
     return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 };
