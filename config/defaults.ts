@@ -26,4 +26,19 @@ export const STORAGE_KEYS = {
     WATCHLIST: 'ara_watchlist',
     CURRENT_SYMBOL: 'ara_current_symbol',
     CURRENT_TIMEFRAME: 'ara_current_timeframe',
+    CHART_SETTINGS: 'ara_chart_settings',
+    REPLAY_SETTINGS: 'ara_replay_settings',
 } as const;
+
+// Default chart settings (matches UIContext initial state)
+export const DEFAULT_CHART_SETTINGS = {
+    timeframeStrategy: 'maintain-range' as const,
+    pricePrecision: 2,
+    anchorPoint: 'center' as const,
+};
+
+// Default replay settings
+export const DEFAULT_REPLAY_SETTINGS = {
+    skipGaps: true,
+    speed: 1,
+};

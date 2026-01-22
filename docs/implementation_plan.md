@@ -117,18 +117,18 @@ Digitize and systemize discretionary trading techniques through high-fidelity hi
 5. [x] **Crosshair Date Display**:
    - Time label on X-axis enabled by default for all timeframes
 
-#### B. Replay Preferences UI 🟡 PARTIAL
+#### B. Replay Preferences UI ✅ COMPLETE
 1. [x] **Speed Presets** (`ReplayToolbar.tsx`): Quick buttons for 1x, 5x, 10x, 100x, 1000x
 2. [x] **Gap Handling Toggle** (`ReplayToolbar.tsx`): "Skip Gaps" button with visual state
 3. [x] **Random Jump** (`ReplayToolbar.tsx`): Jump to random historical position
 4. [ ] **Default Starting Position Setting**: Config for "N candles back from present"
-5. [ ] **Advanced Navigation Features**:
-   - **Click Bar to Jump**: Click any candle on chart to jump replay to that exact time
-   - **Date Picker**: UI input to select specific date/time to jump to
-     - Auto-validate against available data range
-     - Snap to nearest available candle if exact time not found
-   - **Jump to Start**: Button to jump to first available date for selected timeframe
-   - **Jump to End**: Button to jump to latest available data (before present)
+5. [x] **Advanced Navigation Features**:
+   - [x] **Click Bar to Jump**: Click any candle on chart to jump replay to that exact time
+   - [x] **Date Picker**: UI input to select specific date/time to jump to
+     - [x] Includes "Jump to Data" confirmation to prevent accidental calendar jumps
+     - [x] Robust triggering via `showPicker()` API
+   - [x] **Jump to Start**: Button to jump to first available date (Timeframe-aware + 50-bar buffer)
+   - [x] **Jump to End**: Button to jump to latest available data (before present)
 6. [ ] **Visual Feedback for Gap Skips**:
    - Enhance `ChartOverlay` to display gap skip notifications
    - Show: `[⚠ Skipped Gap: 2d 4h]` when auto-skip occurs

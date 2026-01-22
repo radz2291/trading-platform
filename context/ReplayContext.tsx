@@ -195,21 +195,37 @@ const ReplayContext = createContext<ReplayContextType | undefined>(undefined);
 
 import { db } from '../services/DatabaseService';
 import { useData } from './DataContext';
+import { loadReplaySettings, saveReplaySettings } from '../services/SettingsService';
 
 export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { state: dataState } = useData();
-    const [state, setState] = useState<ReplayState>({
-        isReplayMode: false,
-        currentTime: 0,
-        currentTimeframe: '1m',
-        isPlaying: false,
-        speed: 1, // candles per second (approx)
-        allHistories: {},
-        skipGaps: true,
-        isSelectBarMode: false
+    const [state, setState] = useState<ReplayState>(() => {
+        const persistedSettings = loadReplaySettings();
+        return {
+            isReplayMode: false,
+            currentTime: 0,
+            currentTimeframe: '1m',
+            isPlaying: false,
+            speed: persistedSettings.speed,
+            allHistories: {},
+            skipGaps: persistedSettings.skipGaps,
+            isSelectBarMode: false
+        };
     });
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
+    const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+    // Persist replay settings on change (debounced)
+    useEffect(() => {
+        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = setTimeout(() => {
+            saveReplaySettings({ skipGaps: state.skipGaps, speed: state.speed });
+        }, 500);
+        return () => {
+            if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+        };
+    }, [state.skipGaps, state.speed]);
 
     // Sync timeframe from DataContext
     useEffect(() => {

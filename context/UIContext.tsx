@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from 'react';
 import { IndicatorType, DrawingTool } from '../types';
+import { loadChartSettings, saveChartSettings, ChartSettings } from '../services/SettingsService';
 
 // =============================================================================
 // Types
@@ -46,22 +47,33 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
     children,
     historyLength = 0
 }) => {
-    const [state, setState] = useState<UIState>({
-        isReplayMode: false,
-        replayIndex: 0,
-        replaySpeed: 1,
-        isPlaying: false,
-        activeIndicators: [],
-        activeDrawingTool: 'cursor',
-        followMode: true,
-        chartSettings: {
-            timeframeStrategy: 'maintain-range',
-            pricePrecision: 2,
-            anchorPoint: 'center',
-        }
+    const [state, setState] = useState<UIState>(() => {
+        const persistedChartSettings = loadChartSettings();
+        return {
+            isReplayMode: false,
+            replayIndex: 0,
+            replaySpeed: 1,
+            isPlaying: false,
+            activeIndicators: [],
+            activeDrawingTool: 'cursor',
+            followMode: true,
+            chartSettings: persistedChartSettings
+        };
     });
 
     const timerRef = React.useRef<NodeJS.Timeout | null>(null);
+    const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+    // Persist chart settings on change (debounced)
+    useEffect(() => {
+        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = setTimeout(() => {
+            saveChartSettings(state.chartSettings);
+        }, 500);
+        return () => {
+            if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+        };
+    }, [state.chartSettings]);
 
     const toggleReplay = useCallback(() => {
         setState(prev => ({
