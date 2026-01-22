@@ -6,7 +6,7 @@ import { ChartWorkspace } from './components/ChartWorkspace';
 import { ChartWidget } from './components/ChartWidget';
 import { OverlayProvider } from './context/OverlayContext';
 import { OverlayContainer } from './components/OverlayContainer';
-import { CombinedProvider, useData, useUI } from './context';
+import { CombinedProvider, useData, useUI, useReplay } from './context';
 import { useResponsive } from './hooks/useResponsive';
 import { LayoutComposition } from './components/LayoutComposition';
 import { GlobalMenuManager } from './components/GlobalMenuManager';
@@ -14,6 +14,7 @@ import { GlobalMenuManager } from './components/GlobalMenuManager';
 const AppContent: React.FC = () => {
   const { state: dataState } = useData();
   const { state: uiState, setDrawingTool } = useUI();
+  const { state: replayState } = useReplay();
 
   const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'stats' | 'data'>('chart');
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
@@ -53,6 +54,7 @@ const AppContent: React.FC = () => {
             <ChartWorkspace overlays={<OverlayContainer />}>
               <TradingViewChart
                 data={dataState.history}
+                visibleData={replayState.visibleData}
                 symbol={dataState.currentSymbol}
                 timeframe={dataState.currentTimeframe}
                 activeIndicators={uiState.activeIndicators}

@@ -1,3 +1,8 @@
+---
+name: brand-identity
+description: Codifies the "Literal & Industrial" brand identity of the Agilium Trade Platform. Use when designing UI components, implementing visual features, or establishing design consistency across the application.
+---
+
 # Brand Identity: Literal & Industrial
 
 This skill codifies the "Literal & Industrial" brand identity of the Agilium Trade Platform. It ensures that all future development adheres to the established design language, technical patterns, and professional voice.

@@ -1,20 +1,23 @@
 
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Candle, IndicatorType, Timeframe } from '../types';
 import { theme } from '../config/theme';
-import { useReplay, ReplayEngine, TF_SECONDS } from '../context/ReplayContext';
+import { useReplay } from '../context/ReplayContext';
+import { TF_SECONDS } from '../services/ReplayEngine';
 import { useUI } from '../context/UIContext';
-import { ChartOverlay, ChartOverlayMessage } from './ChartOverlay';
+import { ChartOverlay } from './ChartOverlay';
+import { useChartBehavior } from '../hooks/useChartBehavior';
 
 interface TradingViewChartProps {
-  data: Candle[]; // Full buffered history
+  data: Candle[]; // Full buffered history (used for timeframe switching logic)
+  visibleData: Candle[]; // Data to render on chart (from ReplayContext)
   symbol: string;
   timeframe: Timeframe;
   activeIndicators: IndicatorType[];
 }
 
-const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timeframe, activeIndicators }) => {
+const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, symbol, timeframe, activeIndicators }) => {
   const { state: replayState, seek, setIsSelectBarMode } = useReplay();
   const { state: uiState, setFollowMode } = useUI();
 
@@ -31,9 +34,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
   const prevDataLengthRef = useRef<number>(0);
   const prevDataRef = useRef<Candle[]>([]);
   const prevLastTimeRef = useRef<number>(0);
-
-  // Replay Engine Instance (persists between renders)
-  const engine = useMemo(() => new ReplayEngine(replayState.allHistories), [replayState.allHistories]);
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -99,45 +99,16 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
     };
   }, []);
 
-  // Manual Navigation Guard (Review Phase 1.5.A)
-  useEffect(() => {
-    if (!chartRef.current) return;
-    const timeScale = chartRef.current.timeScale();
-
-    // Capture visible range before major changes (like timeframe switch)
-    // to support "Maintain Time Range" (Implementation Plan Item 3)
-    const handleVisibleRangeChange = () => {
-      const range = timeScale.getVisibleRange();
-      if (range) {
-        // We could store this in a ref or context if we wanted to enforce it 
-        // across TF changes, but for now we just use it to detect manual interaction.
-      }
-    };
-
-    // Lightweight-charts doesn't have a direct "onPan" event that specifies user-origin
-    // vs programmatic-origin easily in current version, but scrollPosition change is a good proxy.
-    // However, we can use the timeScale().subscribeVisibleLogicalRangeChange() 
-    // to detect when the user has scrolled away from the "head".
-    const headGuard = () => {
-      if (!uiState.followMode || !candlestickSeriesRef.current) return;
-
-      const range = timeScale.getVisibleLogicalRange();
-      if (!range) return;
-
-      // The 'head' in logical coordinates is the index of the last bar.
-      // We use prevDataLengthRef to know how many bars are currently in the chart.
-      const lastIndex = prevDataLengthRef.current - 1;
-
-      // If the right-most visible bar is more than 3 bars away from the head, 
-      // the user has likely panned back.
-      if (range.to < lastIndex - 3) {
-        setFollowMode(false);
-      }
-    };
-
-    timeScale.subscribeVisibleLogicalRangeChange(headGuard);
-    return () => timeScale.unsubscribeVisibleLogicalRangeChange(headGuard);
-  }, [uiState.followMode, setFollowMode, prevDataLengthRef]);
+  // 1. Behavior Hook (Handles Head Guard & Overlays)
+  const { overlayMessages } = useChartBehavior(
+    chartRef,
+    candlestickSeriesRef,
+    data,
+    symbol,
+    timeframe,
+    prevDataLengthRef,
+    prevLastTimeRef
+  );
 
   // Click Bar to Jump Handler (One-Shot)
   useEffect(() => {
@@ -224,25 +195,25 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
     }
 
     if (!replayState.isReplayMode) {
-      candlestickSeriesRef.current.setData(data);
-      prevDataLengthRef.current = data.length;
-      if (data.length > 0) prevLastTimeRef.current = data[data.length - 1].time;
+      candlestickSeriesRef.current.setData(visibleData);
+      prevDataLengthRef.current = visibleData.length;
+      if (visibleData.length > 0) prevLastTimeRef.current = visibleData[visibleData.length - 1].time;
     } else {
-      const visible = engine.getVisibleHistory(currentTf, replayState.currentTime);
-      const lastCandle = visible.length > 0 ? visible[visible.length - 1] : null;
+      // In replay mode, visibleData is already calculated by ReplayContext
+      const lastCandle = visibleData.length > 0 ? visibleData[visibleData.length - 1] : null;
 
       // TEMPORAL GUARD (Review 008 Section E)
       const isReverseJump = lastCandle && lastCandle.time < prevLastTimeRef.current;
-      const needsFullRefresh = isMajorChange || isReverseJump || Math.abs(visible.length - prevDataLengthRef.current) > 1;
+      const needsFullRefresh = isMajorChange || isReverseJump || Math.abs(visibleData.length - prevDataLengthRef.current) > 1;
 
       if (needsFullRefresh) {
-        candlestickSeriesRef.current.setData(visible);
+        candlestickSeriesRef.current.setData(visibleData);
       } else if (lastCandle) {
         candlestickSeriesRef.current.update(lastCandle);
       }
 
       if (lastCandle) prevLastTimeRef.current = lastCandle.time;
-      prevDataLengthRef.current = visible.length;
+      prevDataLengthRef.current = visibleData.length;
     }
 
     // Apply saved range/count after TF switch if not following head
@@ -303,20 +274,15 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
     // Update tracking refs
     prevSymbolRef.current = symbol;
     prevTfRef.current = currentTf;
-    if (data.length > 0) {
-      // In replay mode, 'data' is the full buffer, but 'visible' is what's on chart
-      if (replayState.isReplayMode) {
-        prevDataRef.current = engine.getVisibleHistory(currentTf, replayState.currentTime);
-      } else {
-        prevDataRef.current = data;
-      }
+    if (visibleData.length > 0) {
+      prevDataRef.current = visibleData;
     }
 
     // Auto-scroll to latest (FOLLOW MODE)
     if (uiState.followMode) {
       chartRef.current?.timeScale().scrollToPosition(0, false);
     }
-  }, [data, replayState.isReplayMode, replayState.currentTime, replayState.currentTimeframe, engine, symbol, uiState.followMode]);
+  }, [data, visibleData, replayState.isReplayMode, replayState.currentTime, symbol, uiState.followMode, timeframe]);
 
   // Update Indicators
   useEffect(() => {
@@ -325,10 +291,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
     const currentTf = timeframe;
     const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
 
-    // Get the currently visible data (same as chart)
-    const visibleData = replayState.isReplayMode
-      ? engine.getVisibleHistory(currentTf, replayState.currentTime)
-      : data;
+    // Use visibleData directly (now passed as prop from ReplayContext)
 
     if (isMajorChange) {
       // Full rebuild on major change
@@ -384,60 +347,9 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
         indicatorSeriesRef.current.delete(type);
       }
     });
-  }, [activeIndicators, data, replayState.currentTime, replayState.isReplayMode, replayState.currentTimeframe, engine, symbol]);
+  }, [activeIndicators, visibleData, replayState.currentTime, replayState.isReplayMode, symbol, timeframe]);
 
-  // Compute overlay messages based on state
-  const overlayMessages = useMemo<ChartOverlayMessage[]>(() => {
-    const msgs: ChartOverlayMessage[] = [];
 
-    if (!data || data.length === 0) {
-      msgs.push({ type: 'warning', text: `No data for ${symbol}` });
-    }
-
-    if (replayState.isReplayMode) {
-      const m1Data = replayState.allHistories?.['1m'] || [];
-      const currentTf = timeframe;
-
-      // Check if we're using M1 for live building
-      if (currentTf !== '1m' && m1Data.length === 0) {
-        msgs.push({ type: 'info', text: 'Market Static: No granular data available' });
-      } else if (currentTf !== '1m' && m1Data.length > 0) {
-        msgs.push({ type: 'info', text: 'Live Building' });
-      }
-
-      // Check for end of data
-      if (data.length > 0) {
-        const lastCandle = data[data.length - 1];
-        const tfSeconds = TF_SECONDS[currentTf];
-        if (replayState.currentTime >= lastCandle.time + tfSeconds) {
-          msgs.push({ type: 'warning', text: 'End of available data' });
-        }
-      }
-
-      // Check for Skip Gap jumps (Review 009)
-      const jumpThreshold = TF_SECONDS[currentTf] * 2;
-      const actualDiff = replayState.currentTime - prevLastTimeRef.current;
-      // Precision skip: only show if difference is significant and we are playing
-      if (replayState.isPlaying && actualDiff > jumpThreshold && prevLastTimeRef.current !== 0) {
-        const hours = Math.floor(actualDiff / 3600);
-        const mins = Math.floor((actualDiff % 3600) / 60);
-        const gapText = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-        msgs.push({ type: 'warning', text: `Skipping Gap: ${gapText}` });
-      }
-    }
-
-    // Universal Chart Controls (Follow Mode)
-    if (!uiState.followMode) {
-      msgs.push({
-        type: 'interactive',
-        text: 'Manual Navigation',
-        actionLabel: 'Resume',
-        onAction: () => setFollowMode(true)
-      });
-    }
-
-    return msgs;
-  }, [data, symbol, replayState.isReplayMode, replayState.allHistories, replayState.currentTimeframe, replayState.currentTime, uiState.followMode, setFollowMode]);
 
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>
