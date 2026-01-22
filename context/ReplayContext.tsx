@@ -108,6 +108,53 @@ export class ReplayEngine {
 
         return nextCandles.length > 0 ? nextCandles[0].time : null;
     }
+
+    /**
+     * Updates the current time with boundary checks and timeframe alignment.
+     */
+    seek(time: number, timeframe?: Timeframe): void {
+        const first = this.findFirstAvailableTime();
+        const latest = this.findLatestAvailableTime();
+
+        let targetTime = time;
+
+        // Only clamp if we have known data boundaries
+        if (first !== null && latest !== null) {
+            targetTime = Math.max(first, Math.min(time, latest));
+        }
+
+        if (timeframe) {
+            const dur = TF_SECONDS[timeframe];
+            targetTime = Math.floor(targetTime / dur) * dur;
+        }
+
+        this.currentTime = targetTime;
+    }
+
+    /**
+     * Finds the absolute earliest timestamp.
+     * If timeframe is provided, finds the first candle of that timeframe.
+     */
+    findFirstAvailableTime(timeframe?: Timeframe): number | null {
+        if (timeframe) {
+            const data = this.history[timeframe] || [];
+            if (data.length === 0) return this.findFirstAvailableTime(); // Fallback to absolute earliest
+            return data[0].time;
+        }
+
+        const allCandles = Object.values(this.history).flat();
+        if (allCandles.length === 0) return null;
+        return Math.min(...allCandles.map(c => c.time));
+    }
+
+    /**
+     * Finds the absolute latest timestamp across all available histories.
+     */
+    findLatestAvailableTime(): number | null {
+        const allCandles = Object.values(this.history).flat();
+        if (allCandles.length === 0) return null;
+        return Math.max(...allCandles.map(c => c.time));
+    }
 }
 
 // =============================================================================
@@ -122,6 +169,7 @@ interface ReplayState {
     allHistories: Record<string, Candle[]>; // Cache for MTF aggregation
     currentTimeframe: Timeframe;
     skipGaps: boolean;
+    isSelectBarMode: boolean;
 }
 
 interface ReplayContextType {
@@ -130,10 +178,13 @@ interface ReplayContextType {
     play: () => void;
     pause: () => void;
     step: (direction: number) => void;
-    seek: (time: number) => void;
+    seek: (time: number, timeframe?: Timeframe) => void;
+    jumpToFirstAvailable: () => void;
+    jumpToLatestAvailable: () => void;
     jumpToRandomTime: () => void;
     setSpeed: (speed: number) => void;
     setSkipGaps: (skip: boolean) => void;
+    setIsSelectBarMode: (active: boolean) => void;
 }
 
 // =============================================================================
@@ -154,7 +205,8 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isPlaying: false,
         speed: 1, // candles per second (approx)
         allHistories: {},
-        skipGaps: true
+        skipGaps: true,
+        isSelectBarMode: false
     });
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -257,8 +309,54 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
     }, []);
 
-    const seek = useCallback((time: number) => {
-        setState(prev => ({ ...prev, currentTime: time }));
+    const seek = useCallback((time: number, timeframe?: Timeframe) => {
+        setState(prev => {
+            const engine = new ReplayEngine(prev.allHistories);
+            const first = engine.findFirstAvailableTime();
+            const latest = engine.findLatestAvailableTime();
+
+            let targetTime = time;
+
+            // Only clamp if we have known boundaries to avoid jumping to 1970 (0)
+            if (first !== null && latest !== null) {
+                targetTime = Math.max(first, Math.min(time, latest));
+            }
+
+            // Align to timeframe boundary if provided
+            if (timeframe) {
+                const dur = TF_SECONDS[timeframe];
+                targetTime = Math.floor(targetTime / dur) * dur;
+            }
+
+            return { ...prev, currentTime: targetTime };
+        });
+    }, []);
+
+    const jumpToFirstAvailable = useCallback(() => {
+        setState(prev => {
+            const engine = new ReplayEngine(prev.allHistories);
+            const first = engine.findFirstAvailableTime(prev.currentTimeframe);
+            if (first === null) return prev;
+
+            // Add 50 candle buffer for visual context
+            const dur = TF_SECONDS[prev.currentTimeframe];
+            const bufferedStart = first + (50 * dur);
+
+            // Ensure we don't jump past latest
+            const latest = engine.findLatestAvailableTime() || Infinity;
+            const targetTime = Math.min(bufferedStart, latest);
+
+            return { ...prev, isPlaying: false, currentTime: targetTime };
+        });
+    }, []);
+
+    const jumpToLatestAvailable = useCallback(() => {
+        setState(prev => {
+            const engine = new ReplayEngine(prev.allHistories);
+            const latest = engine.findLatestAvailableTime();
+            if (latest === null) return prev;
+            return { ...prev, isPlaying: false, currentTime: latest };
+        });
     }, []);
 
     const jumpToRandomTime = useCallback(async () => {
@@ -295,6 +393,10 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setState(prev => ({ ...prev, skipGaps }));
     }, []);
 
+    const setIsSelectBarMode = useCallback((isSelectBarMode: boolean) => {
+        setState(prev => ({ ...prev, isSelectBarMode }));
+    }, []);
+
     const setSpeed = useCallback((speed: number) => {
         setState(prev => ({ ...prev, speed }));
     }, []);
@@ -319,10 +421,13 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pause,
         step,
         seek,
+        jumpToFirstAvailable,
+        jumpToLatestAvailable,
         jumpToRandomTime,
         setSpeed,
-        setSkipGaps
-    }), [state, toggleReplay, play, pause, step, seek, jumpToRandomTime, setSpeed, setSkipGaps]);
+        setSkipGaps,
+        setIsSelectBarMode
+    }), [state, toggleReplay, play, pause, step, seek, jumpToFirstAvailable, jumpToLatestAvailable, jumpToRandomTime, setSpeed, setSkipGaps, setIsSelectBarMode]);
 
     return <ReplayContext.Provider value={value}>{children}</ReplayContext.Provider>;
 };

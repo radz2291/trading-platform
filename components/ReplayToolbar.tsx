@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { useReplay } from '../context/ReplayContext';
+import { ReplayTimingMenu } from './ReplayTimingMenu';
 
 export const ReplayToolbar: React.FC = () => {
     const { state, play, pause, step, toggleReplay, jumpToRandomTime, setSpeed, setSkipGaps } = useReplay();
@@ -88,12 +89,7 @@ export const ReplayToolbar: React.FC = () => {
                     Skip Gaps
                 </button>
 
-                <button
-                    onClick={jumpToRandomTime}
-                    className="px-3 py-1 text-[10px] font-bold text-white/70 hover:text-white bg-white/5 hover:bg-white/10 rounded border border-white/10 transition-all uppercase tracking-tight"
-                >
-                    Random Jump
-                </button>
+                <ReplayTimingMenu />
 
                 <button
                     onClick={() => toggleReplay()}

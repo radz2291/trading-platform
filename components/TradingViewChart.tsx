@@ -15,7 +15,7 @@ interface TradingViewChartProps {
 }
 
 const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timeframe, activeIndicators }) => {
-  const { state: replayState } = useReplay();
+  const { state: replayState, seek, setIsSelectBarMode } = useReplay();
   const { state: uiState, setFollowMode } = useUI();
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -139,6 +139,26 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
     return () => timeScale.unsubscribeVisibleLogicalRangeChange(headGuard);
   }, [uiState.followMode, setFollowMode, prevDataLengthRef]);
 
+  // Click Bar to Jump Handler (One-Shot)
+  useEffect(() => {
+    if (!chartRef.current || !replayState.isSelectBarMode) return;
+    const chart = chartRef.current;
+
+    const handleChartClick = (param: any) => {
+      if (!param.time) return;
+
+      const time = param.time as number;
+      console.log(`[Chart] One-shot jump to: ${new Date(time * 1000).toISOString()}`);
+
+      seek(time, timeframe);
+      setIsSelectBarMode(false);
+      setFollowMode(false); // Ensure we don't snap back immediately
+    };
+
+    chart.subscribeClick(handleChartClick);
+    return () => chart.unsubscribeClick(handleChartClick);
+  }, [replayState.isSelectBarMode, seek, timeframe, setIsSelectBarMode, setFollowMode]);
+
   // Handle Dynamic Settings Updates
   useEffect(() => {
     if (!chartRef.current || !candlestickSeriesRef.current) return;
@@ -233,36 +253,51 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, symbol, timef
       const timeScale = chartRef.current?.timeScale();
       if (!timeScale) return;
 
-      if (savedRangeRef.current && shouldRestoreRange) {
-        timeScale.setVisibleRange(savedRangeRef.current);
-        console.log(`[Chart] POST-SWITCH (Range): Restored to ${savedRangeRef.current.from}-${savedRangeRef.current.to}`);
-        savedRangeRef.current = null;
-      } else if (savedCountRef.current && shouldRestoreCount) {
-        const { visibleCount, anchorTime } = savedCountRef.current;
-        const newDataLength = data.length;
+      // DEFENSIVE: Wait for next frame to ensure series data is processed
+      requestAnimationFrame(() => {
+        if (!chartRef.current || !candlestickSeriesRef.current) return;
 
-        // Find closest candle index for the saved time
-        let newAnchorIdx = data.findIndex(c => c.time >= anchorTime);
-        if (newAnchorIdx === -1) newAnchorIdx = data.length - 1;
+        // Only restore if we have data to anchor to, otherwise it crashes with "Value is null"
+        if (prevDataLengthRef.current === 0) return;
 
-        let newFrom, newTo;
+        if (savedRangeRef.current && shouldRestoreRange) {
+          try {
+            timeScale.setVisibleRange(savedRangeRef.current);
+            console.log(`[Chart] POST-SWITCH (Range): Restored to ${savedRangeRef.current.from}-${savedRangeRef.current.to}`);
+            savedRangeRef.current = null;
+          } catch (e) {
+            console.warn('[Chart] Range restoration failed:', e);
+          }
+        } else if (savedCountRef.current && shouldRestoreCount) {
+          const { visibleCount, anchorTime } = savedCountRef.current;
 
-        if (uiState.chartSettings.anchorPoint === 'center') {
-          newFrom = newAnchorIdx - (visibleCount / 2);
-          newTo = newAnchorIdx + (visibleCount / 2);
-        } else if (uiState.chartSettings.anchorPoint === 'left') {
-          newFrom = newAnchorIdx;
-          newTo = newAnchorIdx + visibleCount;
-        } else { // Right
-          newTo = newAnchorIdx;
-          newFrom = newAnchorIdx - visibleCount;
+          // Find closest candle index for the saved time
+          let newAnchorIdx = data.findIndex(c => c.time >= anchorTime);
+          if (newAnchorIdx === -1) newAnchorIdx = data.length - 1;
+
+          let newFrom, newTo;
+
+          if (uiState.chartSettings.anchorPoint === 'center') {
+            newFrom = newAnchorIdx - (visibleCount / 2);
+            newTo = newAnchorIdx + (visibleCount / 2);
+          } else if (uiState.chartSettings.anchorPoint === 'left') {
+            newFrom = newAnchorIdx;
+            newTo = newAnchorIdx + visibleCount;
+          } else { // Right
+            newTo = newAnchorIdx;
+            newFrom = newAnchorIdx - visibleCount;
+          }
+
+          try {
+            timeScale.setVisibleLogicalRange({ from: newFrom, to: newTo });
+            const timeStr = new Date(anchorTime * 1000).toISOString();
+            console.log(`[Chart] POST-SWITCH (Count/TEMPORAL): AnchorTime: ${timeStr}, FoundIndex: ${newAnchorIdx}, Range: ${newFrom.toFixed(1)} to ${newTo.toFixed(1)}`);
+            savedCountRef.current = null;
+          } catch (e) {
+            console.warn('[Chart] Logical range restoration failed:', e);
+          }
         }
-
-        timeScale.setVisibleLogicalRange({ from: newFrom, to: newTo });
-        const timeStr = new Date(anchorTime * 1000).toISOString();
-        console.log(`[Chart] POST-SWITCH (Count/TEMPORAL): AnchorTime: ${timeStr}, FoundIndex: ${newAnchorIdx}, Range: ${newFrom.toFixed(1)} to ${newTo.toFixed(1)}`);
-        savedCountRef.current = null;
-      }
+      });
     }
 
     // Update tracking refs
