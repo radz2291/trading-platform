@@ -23,13 +23,13 @@ Digitize and systemize discretionary trading techniques through high-fidelity hi
 | **Phase 1** | **Backtesting Engine Foundation** | ✅ COMPLETE | (Already done) |
 | **Phase 1.25** | **Widget & Layout System** | ✅ COMPLETE | (Already done) |
 | **Phase 1.5** | **UI/UX Configuration & Chart Behavior** | ✅ COMPLETE | (Already done) |
-| **Phase 1.75** | **Settings & Preferences Persistence** | ❌ NOT STARTED | 3 Days |
-| **Phase 2** | **Paper Trading & Order Execution Logic** | ❌ NOT STARTED | 2 Weeks |
+| **Phase 1.75** | **Settings & Preferences Persistence** | ✅ COMPLETE | (Already done) |
+| **Phase 2** | **Paper Trading & Order Execution Logic** | ❌ NOT STARTED | 2 Weeks (⏳ NEXT) |
 | **Phase 3** | **Performance Analytics & Journaling** | ❌ NOT STARTED | 1 Week |
 | **Phase 4** | **MetaAPI Integration & Live Bridge** | 🟡 PARTIAL | 1.5 Weeks |
 | **Phase 5** | **Polish, Mobile Optimization & Deployment** | ❌ NOT STARTED | 1 Week |
 
-**Total Estimated Time Remaining:** ~5.5 weeks
+**Total Estimated Time Remaining:** ~5 weeks
 
 ---
 
@@ -153,22 +153,18 @@ Digitize and systemize discretionary trading techniques through high-fidelity hi
 
 ---
 
-### Phase 1.75: Settings & Preferences Persistence ⏳ NEXT
+### Phase 1.75: Settings & Preferences Persistence ✅ COMPLETE
 *Goal: Save user preferences across sessions.*
 
-1. [ ] **Settings Schema Design**:
-   - Define structure for chart preferences, replay settings, visual options
-   - Version settings for future migration
-2. [ ] **Storage Implementation**:
-   - Use **IndexedDB** (consistent with candle data storage) or **LocalStorage** (simpler)
-   - Create `SettingsService` utility for get/set/reset operations
-3. [ ] **Settings Context**:
-   - React Context provider (`SettingsContext.tsx`) to expose settings globally
-   - Auto-save on change with debouncing
-4. [ ] **Import/Export Configuration**:
-   - Export settings as JSON file
-   - Import settings from file
-   - "Reset to Defaults" button
+**Completed Components:**
+- [x] **SettingsService** (`services/SettingsService.ts`):
+  - LocalStorage wrapper for `ChartSettings` and `ReplaySettings`
+  - Load/Save/Reset utilities
+- [x] **Context Integration**:
+  - `UIContext`: Auto-saves `chartSettings` (timeframe strategy, precision, anchor) with debounce
+  - `ReplayContext`: Auto-saves `replaySettings` (speed, skip gaps) with debounce
+- [x] **Config Updates**: Added `STORAGE_KEYS` and defaults to `config/defaults.ts`
+- [x] **Verification**: Unit tests in `tests/SettingsService.test.ts` ✅ 7/7 Pass
 
 ---
 
@@ -353,4 +349,4 @@ Digitize and systemize discretionary trading techniques through high-fidelity hi
 
 ---
 
-*Last Updated: 2026-01-22* (Session: Universal Chart Behavior & Temporal Sync)
+*Last Updated: 2026-01-22* (Session: Settings Persistence Implementation)

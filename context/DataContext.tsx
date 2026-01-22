@@ -110,8 +110,14 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const downloadData = useCallback(async (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => {
         try {
-            const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-            await service.fetchHistory(symbol, tf, options || { limit: 2000 });
+            // "Equilibrium Restoration": Use the central SyncManager instead of direct service call.
+            // This ensures the UI properly reflects the "queue" state.
+            await getSyncManager().enqueueAndWait({
+                symbol,
+                timeframe: tf,
+                priority: 'high',
+                options: options || { limit: 2000 }
+            });
         } catch (error) {
             console.error(`Failed to download data for ${symbol} ${tf}:`, error);
             throw error;

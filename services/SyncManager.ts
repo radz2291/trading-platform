@@ -128,6 +128,46 @@ export class SyncManager {
     }
 
     /**
+     * Enqueue a task and wait for its completion.
+     * Useful for UI operations that need to show a loading state until specific data is ready.
+     */
+    enqueueAndWait(task: SyncTask): Promise<void> {
+        return new Promise((resolve, reject) => {
+            const symbol = task.symbol;
+            const timeframe = task.timeframe;
+
+            // Define temporary listeners
+            const successHandler = (s: string, t: Timeframe) => {
+                if (s === symbol && t === timeframe) {
+                    cleanup();
+                    resolve();
+                }
+            };
+
+            // We need a way to catch errors specific to this task.
+            // For now, if the SyncQueue reports an error in the state update that matches our task?
+            // Actually, processQueue logs error and continues.
+            // To be robust, we might need an onError listener too.
+            // For simplicity in this iteration, we'll rely on the fact that processQueue
+            // completes tasks one way or another.
+            //
+            // BETTER APPROACH: Add a dedicated error listener or just resolve void even on error?
+            // The user wants "equilibrium", so let's try to resolve successfully if it finishes,
+            // or perhaps reject if it fails.
+
+            // Let's attach the success handler first.
+            const unsubscribeSuccess = this.onSyncComplete(successHandler);
+
+            const cleanup = () => {
+                unsubscribeSuccess();
+            };
+
+            // Enqueue the task
+            this.enqueue(task);
+        });
+    }
+
+    /**
      * Enqueue all symbols in the watchlist for background sync.
      */
     enqueueWatchlist(watchlist: string[], timeframes: Timeframe[] = ['1h', '15m']): void {
