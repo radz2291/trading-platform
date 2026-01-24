@@ -47,6 +47,36 @@ If you write code before the test, delete it and start over. No exceptions.
 
 6. **Repeat** for next feature.
 
+## E2E Tests (Playwright)
+
+E2E tests follow the same RED-GREEN-REFACTOR cycle but with specific patterns:
+
+**Test Strategy:**
+- **DOM assertions** over console logs (stable, reflects UX)
+- **Library API queries** for third-party integrations (`page.evaluate()`)
+- **Visual regression** for complex UI states (screenshot comparison)
+
+**Common E2E TDD Pattern:**
+```typescript
+// RED - Write failing E2E test
+test('should render chart markers', async ({ page }) => {
+  await page.click('[data-testid="trade-btn-buy"]');
+  
+  const hasMarkers = await page.waitForFunction(() => {
+    return (window as any).chartInstance?.getMarkers()?.length > 0;
+  });
+  expect(hasMarkers).toBeTruthy(); // FAILS
+});
+
+// GREEN - Implement feature
+// Add marker rendering logic in component
+
+// REFACTOR - Clean up
+// Extract helper functions, improve naming
+```
+
+See `.agent/skills/e2e-testing-strategies` for E2E-specific TDD patterns and testing strategies.
+
 ## Instructions
 
 ### Good Tests

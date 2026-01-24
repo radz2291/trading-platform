@@ -57,6 +57,23 @@ Skip any step = lying, not verifying.
 ❌ "Code changed, assumed fixed"
 ```
 
+**E2E Tests (Playwright):**
+```
+❌ NOT Verification:
+  - Console logs showing expected behavior
+  - Browser screenshots (unless visual regression test)
+  - Manual testing via UI
+  - "Position appeared, so test should pass"
+
+✅ Actual Verification:
+  - Run: npx playwright test [spec]
+  - See: "1 passed" in output
+  - Check: Exit code 0
+  - Read: Full test output for errors
+
+Tests must actually PASS, not just "look like they would pass"
+```
+
 ### Red Flags - STOP
 - Using "should", "probably", "seems to"
 - Expressing satisfaction before verification ("Great!", "Perfect!", "Done!")

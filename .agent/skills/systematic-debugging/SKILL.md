@@ -65,6 +65,30 @@ console.log('=== DB Query ===', { query, params });
 
 Run once to see WHERE it breaks, then investigate that specific component.
 
+### E2E Test Debugging (Playwright)
+
+When E2E tests fail, follow these specialized patterns:
+
+**Don't Debug via Console Logs:**
+- Console logs have race conditions with React/async rendering
+- Logs may fire before listeners attach
+- Not part of the test contract
+
+**Instead, Use:**
+1. **Interactive Inspector**: `await page.pause()` - step through test live
+2. **Trace Recording**: Run with `--trace on`, view with `npx playwright show-trace trace.zip`
+3. **Library State Queries**: `page.evaluate(() => window.chartInstance.getMarkers())`
+4. **DOM Screenshots**: `await page.screenshot({ path: 'debug.png' })` at failure point
+5. **Browser Console**: `page.on('console', msg => console.log(msg.text()))`
+
+**Common E2E Failure Patterns:**
+- Element not found → Check selector with `page.pause()` inspector
+- Flaky tests → Check for race conditions, add explicit waits
+- Library state wrong → Wait for initialization with `page.waitForFunction()`
+- Visual mismatch → Use screenshot comparison instead of DOM assertions
+
+See `.agent/skills/e2e-testing-strategies/resources/debugging-guide.md` for detailed E2E debugging patterns.
+
 ### If 3+ Fixes Failed
 **STOP and question the architecture:**
 - Is this pattern fundamentally sound?

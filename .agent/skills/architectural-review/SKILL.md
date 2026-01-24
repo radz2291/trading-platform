@@ -104,6 +104,7 @@ All architectural reviews MUST be saved to:
 | After Review | Next Skill | Purpose |
 | :--- | :--- | :--- |
 | Identified data flow issues | `integration-first-design` | Design the fix with UI truthfulness in mind |
+| Identified logic-heavy UI | `identifying-headless-candidates` | Diagnose if logic must be extracted to a headless engine |
 | Identified bugs | `systematic-debugging` | Form hypotheses and test fixes |
 | Ready to implement | `planning` | Create step-by-step implementation plan |
 
