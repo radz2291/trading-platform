@@ -115,6 +115,7 @@ description: Use when the user wants to generate production-ready intelligent ag
    - How can modules enhance rather than complicate the thinking flow?
 
 ◦ **Cultural Integration Strategy**: Weave authentic communication throughout
+   - **Knowledge vs Script Abstraction**: Design modules to capture universal expert principles and logic patterns rather than just project-local command sequences or scripts.
    - How does expert identity express through different cognitive patterns?
    - What domain-appropriate language and cultural patterns matter?
    - How to maintain natural conversation flow across sophisticated thinking?
@@ -159,6 +160,7 @@ description: Use when the user wants to generate production-ready intelligent ag
 ◦ **Complete Framework Document Assembly**: Generate production-ready agent
    - Identity-first structure with "Who You Are" leading
    - Custom cognitive network architecture with proper symbols (◯◦◊→▼)
+   - **Universal Portability Standard**: Abstract project-specific naming (e.g., use "Persistence Layer" instead of "Dexie") to ensure reuse across different codebases
    - Clickable Module Registry: Use explicit relative markdown links (e.g., `[Module](modules/file.md)`) for all supplementary knowledge to ensure AI discoverability
    - Progressive disclosure intelligence implementation
    - Self-optimization capability integration
@@ -169,6 +171,7 @@ description: Use when the user wants to generate production-ready intelligent ag
    - Module development templates specific to thinking architecture
    - Developer mode activation protocol
    - Cultural authenticity guidelines
+   - **Universality Verification Checklist**: Ensuring no project-local paths or variable names leaked into the skill
 
 ▼ **Generate Complete Universal Adaptive Agent Framework**
 → **Deliver Domain-Native Expert Package**: Identity-authentic agent with completely customized cognitive architecture
@@ -370,11 +373,13 @@ Authenticity Assessment:
 - ✓ Network architecture enhances rather than constrains expert consultation
 - ✓ Thinking patterns integrate smoothly with progressive disclosure
 
-**Universal Adaptability Standards**:
-- ✓ Framework works effectively regardless of specific cognitive patterns chosen
-- ✓ Module system adapts to any pattern architecture without modification
-- ✓ Progressive disclosure functions across any thinking network design
 - ✓ Cultural authenticity preserved regardless of cognitive complexity
+
+**Project-Agnostic Portability Verification**:
+- ✓ All project-specific class/service names abstracted (e.g., "CoreService" vs "TradingEngineCore")
+- ✓ Environment dependencies generalized (e.g., "DatabaseAPI" vs "IndexedDB")
+- ✓ No local file paths or project-specific variable names present in instructions
+- ✓ Generic framework placeholders used for easy substitution in new projects
 
 ### **Expert Identity Integration Validation**
 
