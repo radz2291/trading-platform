@@ -1,6 +1,7 @@
 
 import { Asset } from '../../types';
-import { SyncState, getSyncManager } from '../SyncManager';
+import { SyncState, SyncManager } from '../SyncManager';
+import MetaApiService from '../MetaApiService';
 import { DEFAULT_WATCHLIST, STORAGE_KEYS } from '../../config/defaults';
 
 export interface DataInventoryState {
@@ -14,9 +15,13 @@ const WATCHLIST_STORAGE_KEY = 'agilium_watchlist'; // Matches test expectation
 export class DataInventoryEngine {
     private watchlist: string[] = [];
     private availableAssets: Asset[] = [];
+    private syncManager: SyncManager;
+    private apiService: MetaApiService;
     private subscribers: ((state: DataInventoryState) => void)[] = [];
 
-    constructor() {
+    constructor(syncManager: SyncManager, apiService: MetaApiService) {
+        this.syncManager = syncManager;
+        this.apiService = apiService;
         this.loadWatchlist();
     }
 
@@ -31,7 +36,7 @@ export class DataInventoryEngine {
         this.saveWatchlist();
 
         // Trigger background sync for the new symbol
-        getSyncManager().enqueueWatchlist([symbol], ['1h', '15m']);
+        this.syncManager.enqueueWatchlist([symbol], ['1h', '15m']);
 
         this.notifySubscribers();
     }
@@ -46,8 +51,27 @@ export class DataInventoryEngine {
         return {
             watchlist: this.getWatchlist(),
             availableAssets: this.availableAssets,
-            syncState: getSyncManager().getState()
+            syncState: this.syncManager.getState()
         };
+    }
+
+    async loadAssets(): Promise<Asset[]> {
+        // Logic moved from DataContext.tsx
+        try {
+            const symbols = await this.apiService.getSymbols();
+            this.availableAssets = symbols.map(s => ({
+                id: s,
+                name: s.replace('.c', ''),
+                symbol: s,
+                price: 0,
+                change: 0
+            }));
+            this.notifySubscribers();
+            return [...this.availableAssets];
+        } catch (error) {
+            console.error('[DataInventoryEngine] Failed to load assets:', error);
+            return [];
+        }
     }
 
     subscribe(callback: (state: DataInventoryState) => void): () => void {

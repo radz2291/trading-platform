@@ -6,7 +6,6 @@ import { PortfolioState } from '../services/engine/PortfolioEngine';
 import { useData } from './DataContext';
 import { useEngine } from './EngineContext';
 import { loadReplaySettings, saveReplaySettings } from '../services/SettingsService';
-import { db } from '../services/DatabaseService';
 
 interface ReplayState {
     isReplayMode: boolean;
@@ -159,14 +158,14 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [core, dataState.currentSymbol]);
 
     const jumpToRandomTime = useCallback(async () => {
-        const stats = await db.getSymbolStats(dataState.currentSymbol);
+        const stats = await core.db.getSymbolStats(dataState.currentSymbol);
         const tfStats = stats[dataState.currentTimeframe];
         if (tfStats && tfStats.count > 10) {
             const range = tfStats.end - tfStats.start;
             const randomTime = tfStats.start + Math.floor(Math.random() * range);
             core.tick(randomTime);
         }
-    }, [core, dataState.currentSymbol, dataState.currentTimeframe]);
+    }, [core.db, dataState.currentSymbol, dataState.currentTimeframe]);
 
     const setSkipGaps = useCallback((skipGaps: boolean) => {
         setState(prev => ({ ...prev, skipGaps }));

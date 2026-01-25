@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { getSyncManager, SyncState } from '../services/SyncManager';
+import { SyncState } from '../services/SyncManager';
+import { useSyncStatus } from '../hooks/useSyncStatus';
 import { theme } from '../config/theme';
 
 /**
@@ -16,12 +16,7 @@ interface SyncStatusIndicatorProps {
 }
 
 const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ variant = 'compact' }) => {
-    const [syncState, setSyncState] = useState<SyncState>(() => getSyncManager().getState());
-
-    useEffect(() => {
-        const unsubscribe = getSyncManager().subscribe(setSyncState);
-        return unsubscribe;
-    }, []);
+    const syncState = useSyncStatus();
 
     const { status, activeTask, queueLength, error, lastSync } = syncState;
 

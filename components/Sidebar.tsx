@@ -6,25 +6,25 @@ import TradePanel from './TradePanel';
 import StatsWidget from './StatsWidget';
 import DataReadinessHub from './DataReadinessHub';
 import { useData } from '../context';
+import { MOCK_TRADING_STATS } from '../config/mocks';
 
 interface SidebarProps {
     activeTab: 'chart' | 'trade' | 'stats' | 'data';
     onTabChange: (tab: 'chart' | 'trade' | 'stats' | 'data') => void;
     isMobile: boolean;
-    currentAsset: any;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile, currentAsset }) => {
+const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) => {
     const { state } = useData();
 
-    const stats = {
-        winRate: 0.685,
-        profitFactor: 2.14,
-        maxDrawdown: 4.2,
-        sharpeRatio: 1.84,
-        totalTrades: 142,
-        netProfit: 12450.25,
-    };
+    const currentAsset = React.useMemo(() => {
+        const found = state.availableAssets.find(a => a.id === state.currentSymbol);
+        if (found) return found;
+        if (state.availableAssets.length > 0) return state.availableAssets[0];
+        return { id: state.currentSymbol, name: state.currentSymbol, symbol: state.currentSymbol, price: 0, change: 0 };
+    }, [state.currentSymbol, state.availableAssets]);
+
+    const stats = MOCK_TRADING_STATS;
 
     // If mobile and on chart, Sidebar is hidden by Layout
     if (isMobile && activeTab === 'chart') return null;

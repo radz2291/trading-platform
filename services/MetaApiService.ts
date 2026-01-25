@@ -1,17 +1,19 @@
 import MetaApi from 'metaapi.cloud-sdk';
 import { Candle, Timeframe } from '../types';
-import { db } from './DatabaseService';
+import { AraDatabase } from './DatabaseService';
 
 export class MetaApiService {
     private api: any;
     private account: any;
     public readonly accountId: string;
     public readonly token: string;
+    private db: AraDatabase;
     private connection: any;
 
-    constructor(token: string, accountId: string) {
+    constructor(token: string, accountId: string, db: AraDatabase) {
         this.token = token;
         this.accountId = accountId;
+        this.db = db;
 
         // Handle variations in SDK exports between CJS/ESM/Browser environments
         if (typeof (MetaApi as any) === 'function') {
@@ -75,7 +77,7 @@ export class MetaApiService {
 
         // 1. Try Local Database First (only if not doing a deep historical sync)
         if (!options.start) {
-            let localCandles = await db.getCandles(symbol, timeframe, limit);
+            let localCandles = await this.db.getCandles(symbol, timeframe, limit);
             if (localCandles.length >= limit) {
                 console.log(`MetaAPI: Returning ${localCandles.length} candles from Persistent DB for ${symbol} (${timeframe})`);
                 return localCandles;
@@ -126,7 +128,7 @@ export class MetaApiService {
             // 3. Persist to DB
             if (sortedCandles.length > 0) {
                 // If deep sync, we might have overlap, saveCandles handles upsert
-                await db.saveCandles(symbol, timeframe, sortedCandles);
+                await this.db.saveCandles(symbol, timeframe, sortedCandles);
                 console.log(`MetaAPI: Persisted ${sortedCandles.length} candles to local DB.`);
             }
 
@@ -136,7 +138,7 @@ export class MetaApiService {
         } catch (error) {
             console.error('MetaAPI Fetch Error:', error);
             // Fallback to whatever we have locally
-            return await db.getCandles(symbol, timeframe, limit);
+            return await this.db.getCandles(symbol, timeframe, limit);
         }
     }
 
@@ -157,14 +159,5 @@ export class MetaApiService {
     }
 }
 
-// Singleton instance variable
-let instance: MetaApiService | null = null;
-
-export const metaApiService = (token: string, accountId: string) => {
-    if (instance && instance.token === token && instance.accountId === accountId) {
-        return instance;
-    }
-
-    instance = new MetaApiService(token, accountId);
-    return instance;
-};
+// Export as a clean class that can be instantiated
+export default MetaApiService;

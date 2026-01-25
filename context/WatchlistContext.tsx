@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { SyncState, getSyncManager } from '../services/SyncManager';
+import { SyncState } from '../services/SyncManager';
 import { Asset } from '../types';
 import { useEngine } from './EngineContext';
 import { DataInventoryState } from '../services/engine/DataInventoryEngine';
@@ -40,7 +40,7 @@ export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children 
     const startSync = useCallback((availableAssets: Asset[]) => {
         const watchlist = core.dataInventory.getWatchlist();
         if (watchlist.length === 0) return;
-        getSyncManager().enqueueWatchlist(watchlist, ['1h', '15m']);
+        core.syncManager.enqueueWatchlist(watchlist, ['1h', '15m']);
     }, [core]);
 
     // Compute progress (Read-only view of Engine state)

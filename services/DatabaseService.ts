@@ -180,5 +180,4 @@ export class AraDatabase extends Dexie {
     }
 }
 
-export const db = new AraDatabase();
-
+// No global instance. Use Factory Pattern to manage lifecycle.

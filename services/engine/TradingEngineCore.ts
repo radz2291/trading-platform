@@ -4,8 +4,10 @@ import { MarketEngine, EnginePrice } from './MarketEngine';
 import { OrderEngine, Order } from './OrderEngine';
 import { PortfolioEngine, PortfolioState } from './PortfolioEngine';
 import { DataInventoryEngine, DataInventoryState } from './DataInventoryEngine';
+import { MaintenanceEngine } from './MaintenanceEngine';
+import { SyncManager } from '../SyncManager';
 import { Candle, Trade, TradeStatus, Timeframe } from '../../types';
-import { db } from '../DatabaseService';
+import { AraDatabase } from '../DatabaseService';
 import { ChartSettings } from '../SettingsService';
 
 export interface EngineState {
@@ -27,24 +29,33 @@ export class TradingEngineCore {
     private orderEngine: OrderEngine;
     private portfolioEngine: PortfolioEngine;
     public dataInventory: DataInventoryEngine;
+    public maintenance: MaintenanceEngine;
+    public syncManager: SyncManager;
 
     private pendingOrders: Order[] = [];
     private watchlist: string[] = [];
     private hydratedSymbols: Set<string> = new Set();
+    public db: AraDatabase;
     private subscribers: ((state: EngineState) => void)[] = [];
 
     constructor(
         marketEngine: MarketEngine,
         orderEngine: OrderEngine,
         portfolioEngine: PortfolioEngine,
-        dataInventoryEngine: DataInventoryEngine = new DataInventoryEngine(),
-        timeEngine: TimeEngine = new TimeEngine()
+        dataInventoryEngine: DataInventoryEngine,
+        maintenanceEngine: MaintenanceEngine,
+        timeEngine: TimeEngine,
+        db: AraDatabase,
+        syncManager: SyncManager
     ) {
         this.marketEngine = marketEngine;
         this.orderEngine = orderEngine;
         this.portfolioEngine = portfolioEngine;
         this.dataInventory = dataInventoryEngine;
+        this.maintenance = maintenanceEngine;
         this.timeEngine = timeEngine;
+        this.db = db;
+        this.syncManager = syncManager;
 
         // Bind heartbeat to tick
         this.timeEngine.onTick(() => this.tick());
@@ -90,7 +101,7 @@ export class TradingEngineCore {
     }
 
     async hydrate(symbol: string, timeframe: Timeframe): Promise<void> {
-        const candles = await db.getCandles(symbol, timeframe);
+        const candles = await this.db.getCandles(symbol, timeframe);
         this.loadData(symbol, timeframe, candles);
     }
 

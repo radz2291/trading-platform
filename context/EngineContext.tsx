@@ -7,29 +7,16 @@ import { PortfolioEngine } from '../services/engine/PortfolioEngine';
 import { DataInventoryEngine } from '../services/engine/DataInventoryEngine';
 import { TimeEngine } from '../services/engine/TimeEngine';
 
+import { EngineFactory } from '../services/engine/EngineFactory';
+
 interface EngineContextType {
     core: TradingEngineCore;
 }
 
 const EngineContext = createContext<EngineContextType | undefined>(undefined);
 
-// Instantiate dependencies
-// NOTE: TimeEngine is usually internal but we can also inject it if needed, or keep it internal.
-// Based on the failing test, we are injecting mockTimeEngine, so we should inject it here too.
-const marketEngine = new MarketEngine();
-const orderEngine = new OrderEngine();
-const portfolioEngine = new PortfolioEngine(10000);
-const dataInventoryEngine = new DataInventoryEngine();
-const timeEngine = new TimeEngine();
-
-// Dependency Injection
-const globalCore = new TradingEngineCore(
-    marketEngine,
-    orderEngine,
-    portfolioEngine,
-    dataInventoryEngine,
-    timeEngine
-);
+// Instantiate via Factory Pattern
+const globalCore = EngineFactory.createCore();
 
 export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 

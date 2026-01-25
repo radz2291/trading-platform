@@ -40,3 +40,4 @@ export { useData, TIMEFRAMES } from './DataContext';
 export { useUI } from './UIContext';
 export { useWatchlist } from './WatchlistContext';
 export { useReplay } from './ReplayContext';
+export { useEngine } from './EngineContext';

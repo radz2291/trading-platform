@@ -7,13 +7,6 @@ interface LayoutCompositionProps {
     isMobile: boolean;
     activeTab: 'chart' | 'trade' | 'stats' | 'data';
     setActiveTab: (tab: 'chart' | 'trade' | 'stats' | 'data') => void;
-    currentAsset: {
-        id: string;
-        name: string;
-        symbol: string;
-        price: number;
-        change: number;
-    };
     children: ReactNode;
 }
 
@@ -21,7 +14,6 @@ export const LayoutComposition: React.FC<LayoutCompositionProps> = ({
     isMobile,
     activeTab,
     setActiveTab,
-    currentAsset,
     children
 }) => {
     const BottomNav = (
@@ -42,7 +34,6 @@ export const LayoutComposition: React.FC<LayoutCompositionProps> = ({
                     activeTab={activeTab}
                     onTabChange={setActiveTab}
                     isMobile={isMobile}
-                    currentAsset={currentAsset}
                 />
             }
         >

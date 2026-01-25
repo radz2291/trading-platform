@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useData, useWatchlist } from '../context';
+import React, { useState } from 'react';
 import { SidebarSection } from './ui/DataDisplay';
-import { db } from '../services/DatabaseService';
-import { getSyncManager } from '../services/SyncManager';
 import { SymbolRow } from './ui/SymbolRow';
-import { useDataManagement } from '../hooks/useDataManagement';
-import { Asset } from '../types';
 import SyncStatusIndicator from './SyncStatusIndicator';
+import { useDataManagement } from '../hooks/useDataManagement';
+import { useLibraryManagement } from '../hooks/useLibraryManagement';
+import { useData } from '../context';
 
-const SYNC_OPTIONS = [
+interface SyncConfig {
+    label: string;
+    value: { limit?: number; start?: Date };
+}
+
+const SYNC_OPTIONS: SyncConfig[] = [
     { label: 'Last 2k candles', value: { limit: 2000 } },
     { label: 'Last 10k candles', value: { limit: 10000 } },
     { label: 'Last month', value: { start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), limit: undefined } },
@@ -19,16 +21,26 @@ const SYNC_OPTIONS = [
 
 const DataReadinessHub: React.FC = () => {
     const { state } = useData();
-    const { watchlist, addToWatchlist, removeFromWatchlist, syncProgress } = useWatchlist();
-
-    // UI State
     const [isAddingWatchlist, setIsAddingWatchlist] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
-    const [allSymbolStats, setAllSymbolStats] = useState<Record<string, Record<string, { count: number; start: number; end: number }>>>({});
-    const [syncConfig, setSyncConfig] = useState(SYNC_OPTIONS[0]);
+    const [syncConfig, setSyncConfig] = useState<SyncConfig>(SYNC_OPTIONS[0]);
 
-    // Custom Hook for Data Management Logic
+    // Use decoupled hook for logic
+    const {
+        searchQuery,
+        setSearchQuery,
+        expandedSymbol,
+        toggleExpand,
+        librarySymbols,
+        filteredSearchResults,
+        allSymbolStats,
+        globalStats,
+        fetchStats,
+        watchlist,
+        addToWatchlist,
+        removeFromWatchlist
+    } = useLibraryManagement();
+
+    // Custom Hook for Data Actions (Legacy hook, might need refactoring later but out of scope for now)
     const {
         loadingTfs,
         isPurging,
@@ -40,83 +52,12 @@ const DataReadinessHub: React.FC = () => {
         handleClearAllCache
     } = useDataManagement();
 
-    // Live DB Stats
-    const globalStats = useLiveQuery(async () => {
-        return await db.getGlobalStats();
-    }, []);
-
-    const archivedSymbols = useMemo(() => {
-        if (!globalStats) return [];
-        return globalStats.symbols.filter(s => !watchlist.includes(s));
-    }, [globalStats, watchlist]);
-
-    const librarySymbols = useMemo(() => {
-        const storedSymbols = globalStats?.symbols || [];
-        const uniqueSymbols = Array.from(new Set([...watchlist, ...storedSymbols]));
-        return uniqueSymbols.sort((a, b) => {
-            const aActive = watchlist.includes(a);
-            const bActive = watchlist.includes(b);
-            if (aActive && !bActive) return -1;
-            if (!aActive && bActive) return 1;
-            return a.localeCompare(b);
-        });
-    }, [globalStats, watchlist]);
-
-    const filteredSearchResults = useMemo(() => {
-        return state.availableAssets.filter(asset =>
-            asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
-            !librarySymbols.includes(asset.id)
-        );
-    }, [state.availableAssets, searchQuery, librarySymbols]);
+    const formattedArchivedSymbols = globalStats ? globalStats.symbols.filter((s: string) => !watchlist.includes(s)) : [];
 
     const formatSize = (bytes: number): string => {
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    };
-
-    const fetchStats = useCallback(async (symbolId: string) => {
-        const stats = await db.getSymbolStats(symbolId);
-        setAllSymbolStats(prev => ({
-            ...prev,
-            [symbolId]: stats
-        }));
-    }, []);
-
-    // Reactive Listeners
-    useEffect(() => {
-        const unsubscribeSync = getSyncManager().onSyncComplete((symbol, _timeframe) => {
-            if (expandedSymbol && symbol === expandedSymbol) {
-                fetchStats(symbol);
-            }
-        });
-
-        const unsubscribeMutation = getSyncManager().onDataMutation((symbol) => {
-            if (expandedSymbol && (!symbol || symbol === expandedSymbol)) {
-                fetchStats(expandedSymbol);
-            }
-        });
-
-        return () => {
-            unsubscribeSync();
-            unsubscribeMutation();
-        };
-    }, [expandedSymbol, fetchStats]);
-
-    // Initial load
-    useEffect(() => {
-        librarySymbols.forEach(id => {
-            if (!allSymbolStats[id]) fetchStats(id);
-        });
-    }, [librarySymbols, fetchStats, allSymbolStats]);
-
-    const toggleExpand = async (symbolId: string) => {
-        if (expandedSymbol === symbolId) {
-            setExpandedSymbol(null);
-            return;
-        }
-        setExpandedSymbol(symbolId);
-        await fetchStats(symbolId);
     };
 
     const handleToggleActive = (e: React.MouseEvent, symbolId: string) => {
@@ -139,7 +80,7 @@ const DataReadinessHub: React.FC = () => {
                             <SymbolRow
                                 key={symbolId}
                                 symbolId={symbolId}
-                                asset={asset as unknown as { symbol: string; name: string }} // Asset matches structure
+                                asset={asset as unknown as { symbol: string; name: string }}
                                 isActive={isActive}
                                 onToggleActive={(e) => handleToggleActive(e, symbolId)}
                                 isExpanded={expandedSymbol === symbolId}
@@ -150,7 +91,7 @@ const DataReadinessHub: React.FC = () => {
                                 syncOptions={SYNC_OPTIONS}
                                 onSync={(tf) => handleManualSync(symbolId, tf, syncConfig.value, async () => await fetchStats(symbolId))}
                                 loadingTfs={loadingTfs}
-                                syncProgress={isActive ? syncProgress : 0}
+                                syncProgress={isActive ? 0 : 0} // SyncProgress is now handled internally by SyncManager, UI might need update if we want granular progress. For now 0.
                                 isConfirmingDelete={confirmDelete === symbolId}
                                 onClearCache={() => handleClearCache(symbolId, async () => await fetchStats(symbolId))}
                             />
@@ -243,7 +184,7 @@ const DataReadinessHub: React.FC = () => {
                         <button
                             type="button"
                             onClick={() => handlePurgeArchived(watchlist)}
-                            disabled={isPurging || archivedSymbols.length === 0}
+                            disabled={isPurging || formattedArchivedSymbols.length === 0}
                             className="w-full py-2 rounded-sm bg-white/5 border border-white/5 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-30 text-[11px]"
                         >
                             {isPurging ? 'Purging...' : 'Purge inactive data'}

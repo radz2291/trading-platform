@@ -1,4 +1,4 @@
-import { MetaApiService, metaApiService } from './MetaApiService';
+import MetaApiService from './MetaApiService';
 import { Timeframe } from '../types';
 import { META_API_CONFIG } from '../config';
 
@@ -69,8 +69,8 @@ export class SyncManager {
     private service: MetaApiService;
     private throttleMs: number;
 
-    constructor(throttleMs: number = 500) {
-        this.service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
+    constructor(service: MetaApiService, throttleMs: number = 500) {
+        this.service = service;
         this.throttleMs = throttleMs;
     }
 
@@ -380,15 +380,4 @@ export class SyncManager {
     }
 }
 
-// =============================================================================
-// Singleton Instance
-// =============================================================================
-
-let syncManagerInstance: SyncManager | null = null;
-
-export const getSyncManager = (): SyncManager => {
-    if (!syncManagerInstance) {
-        syncManagerInstance = new SyncManager();
-    }
-    return syncManagerInstance;
-};
+// No singleton instance. Use Factory Pattern to manage lifecycle.

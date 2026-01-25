@@ -1,28 +1,38 @@
 import React, { useState } from 'react';
-import { useData, useUI, useWatchlist, TIMEFRAMES } from '../context';
+import { useData, useUI, useWatchlist, useReplay, TIMEFRAMES } from '../context';
 import { ChartSettingsMenu } from './ChartSettingsMenu';
 import SyncStatusIndicator from './SyncStatusIndicator';
 import { Asset } from '../types';
 
 interface GlobalMenuManagerProps {
-    currentAsset: Asset;
     isDrawingToolbarVisible: boolean;
     setIsDrawingToolbarVisible: (visible: boolean) => void;
 }
 
 export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
-    currentAsset,
     isDrawingToolbarVisible,
     setIsDrawingToolbarVisible
 }) => {
     const { state: dataState, setSymbol, setTimeframe } = useData();
-    const { state: uiState, toggleReplay } = useUI(); // setDrawingTool is not used here directly? Ah, wait.
+    const { state: uiState } = useUI();
+    const { state: replayState, toggleReplay } = useReplay();
     const { watchlist } = useWatchlist();
     const [activeMenu, setActiveMenu] = useState<'symbol' | 'indicators' | 'settings' | 'more' | null>(null);
 
     const railBtnClass = (isActive: boolean) =>
         `px-2.5 py-1 rounded text-[12px] font-semibold transition-all shrink-0 flex items-center justify-center gap-1.5 ${isActive ? 'bg-white/10 text-white' : 'text-[#8E8E93] hover:text-white hover:bg-white/5'
         }`;
+
+    const watchlistAssets = React.useMemo(() => {
+        return dataState.availableAssets.filter(asset => watchlist.includes(asset.id));
+    }, [dataState.availableAssets, watchlist]);
+
+    const currentAsset = React.useMemo(() => {
+        const found = dataState.availableAssets.find(a => a.id === dataState.currentSymbol);
+        if (found) return found;
+        if (dataState.availableAssets.length > 0) return dataState.availableAssets[0];
+        return { id: dataState.currentSymbol, name: dataState.currentSymbol, symbol: dataState.currentSymbol, price: 0, change: 0 };
+    }, [dataState.currentSymbol, dataState.availableAssets]);
 
     return (
         <div className="h-12 border-b border-white/5 flex items-center justify-between px-4 bg-black/40 backdrop-blur-md shrink-0 z-[100] safe-pt">
@@ -51,22 +61,18 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
                             <div className="px-3 py-1 mb-1 border-b border-white/5">
                                 <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Watchlist ({watchlist.length})</span>
                             </div>
-                            {dataState.availableAssets
-                                .filter(asset => watchlist.includes(asset.id))
-                                .length === 0 ? (
+                            {watchlistAssets.length === 0 ? (
                                 <div className="px-3 py-4 text-center">
                                     <span className="text-[10px] text-white/40 block mb-2">No symbols ready</span>
                                     <p className="text-[10px] text-white/30">Use Data Hub to add symbols</p>
                                 </div>
                             ) : (
-                                dataState.availableAssets
-                                    .filter(asset => watchlist.includes(asset.id))
-                                    .map(asset => (
-                                        <button key={asset.id} onClick={() => { setSymbol(asset.id); setActiveMenu(null); }} className={`w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 ${dataState.currentSymbol === asset.id ? 'bg-[#C1B4FF]/10 text-[#C1B4FF]' : 'text-white/70 hover:text-white'}`}>
-                                            <span className="text-[11px] font-bold uppercase tracking-tight">{asset.symbol}</span>
-                                            <span className="text-[10px] text-white/30">{asset.name}</span>
-                                        </button>
-                                    ))
+                                watchlistAssets.map(asset => (
+                                    <button key={asset.id} onClick={() => { setSymbol(asset.id); setActiveMenu(null); }} className={`w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 ${dataState.currentSymbol === asset.id ? 'bg-[#C1B4FF]/10 text-[#C1B4FF]' : 'text-white/70 hover:text-white'}`}>
+                                        <span className="text-[11px] font-bold uppercase tracking-tight">{asset.symbol}</span>
+                                        <span className="text-[10px] text-white/30">{asset.name}</span>
+                                    </button>
+                                ))
                             )}
                         </div>
                     )}
@@ -87,7 +93,7 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                     <span className="hidden sm:inline">Tools</span>
                 </button>
-                <button onClick={() => toggleReplay()} className={railBtnClass(uiState.isReplayMode)}>
+                <button onClick={() => toggleReplay()} className={railBtnClass(replayState.isReplayMode)}>
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                     <span className="hidden sm:inline">Replay</span>
                 </button>

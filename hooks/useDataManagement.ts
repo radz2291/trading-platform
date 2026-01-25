@@ -1,9 +1,10 @@
 import { useState, useCallback } from 'react';
-import { useData } from '../context';
+import { useData, useEngine } from '../context';
 import { Timeframe } from '../types';
 
 export const useDataManagement = () => {
-    const { downloadData, clearData, purgeOrphanedData } = useData();
+    const { core } = useEngine();
+    const { downloadData } = useData();
     const [loadingTfs, setLoadingTfs] = useState<Record<string, boolean>>({});
     const [isPurging, setIsPurging] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -28,33 +29,33 @@ export const useDataManagement = () => {
 
     const handleClearCache = useCallback(async (symbolId: string, onSuccess?: () => Promise<void>) => {
         if (confirmDelete === symbolId) {
-            await clearData(symbolId);
+            await core.maintenance.clearSymbolCache(symbolId);
             if (onSuccess) await onSuccess();
             setConfirmDelete(null);
         } else {
             setConfirmDelete(symbolId);
             setTimeout(() => setConfirmDelete(null), 3000);
         }
-    }, [clearData, confirmDelete]);
+    }, [core.maintenance, confirmDelete]);
 
     const handlePurgeArchived = useCallback(async (watchlist: string[]) => {
         setIsPurging(true);
         try {
-            await purgeOrphanedData(watchlist);
+            await core.maintenance.purgeInactiveData(watchlist);
         } finally {
             setIsPurging(false);
         }
-    }, [purgeOrphanedData]);
+    }, [core.maintenance]);
 
     const handleClearAllCache = useCallback(async () => {
         if (confirmClearAll) {
-            await clearData();
+            await core.maintenance.clearAllCache();
             setConfirmClearAll(false);
         } else {
             setConfirmClearAll(true);
             setTimeout(() => setConfirmClearAll(false), 3000);
         }
-    }, [clearData, confirmClearAll]);
+    }, [core.maintenance, confirmClearAll]);
 
     return {
         loadingTfs,

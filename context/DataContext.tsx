@@ -1,9 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { Candle, Timeframe, Asset } from '../types';
-import { metaApiService } from '../services/MetaApiService';
-import { META_API_CONFIG } from '../config';
-import { db } from '../services/DatabaseService';
-import { getSyncManager } from '../services/SyncManager';
 import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, DEFAULT_CANDLE_LIMIT, STORAGE_KEYS } from '../config/defaults';
 import { useEngine } from './EngineContext';
 
@@ -81,10 +77,22 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             chartCandleLimit: DEFAULT_CANDLE_LIMIT,
             isLoading: false,
             availableAssets: [],
-            isAssetsLoading: true,
+            isAssetsLoading: false,
             syncProgress: 0,
         };
     });
+
+    // Subscribe to DataInventoryEngine for assets and watchlist
+    useEffect(() => {
+        const unsubscribe = core.dataInventory.subscribe((inventoryState) => {
+            setState(prev => ({
+                ...prev,
+                availableAssets: inventoryState.availableAssets,
+                // syncProgress: inventoryState.syncState.completedTasks / inventoryState.syncState.totalTasks || 0
+            }));
+        });
+        return unsubscribe;
+    }, [core]);
 
     const loadHistory = useCallback(async (symbol: string, tf: Timeframe) => {
         setState(prev => ({ ...prev, isLoading: true }));
@@ -102,7 +110,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             const boundaries = core.getBoundaries(symbol);
             if (!boundaries.first) {
                 console.log(`[DataContext] No cached data for ${symbol} ${tf}, triggering sync...`);
-                getSyncManager().enqueue({ symbol, timeframe: tf, priority: 'high' });
+                core.syncManager.enqueue({ symbol, timeframe: tf, priority: 'high' });
             }
 
             setState(prev => ({
@@ -119,7 +127,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         try {
             // "Equilibrium Restoration": Use the central SyncManager instead of direct service call.
             // This ensures the UI properly reflects the "queue" state.
-            await getSyncManager().enqueueAndWait({
+            await core.syncManager.enqueueAndWait({
                 symbol,
                 timeframe: tf,
                 priority: 'high',
@@ -132,41 +140,28 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, []);
 
     const clearData = useCallback(async (symbol?: string) => {
-        await db.clearCache(symbol);
+        await core.db.clearCache(symbol);
         // Notify the system that data was mutated
-        getSyncManager().notifyDataChanged(symbol);
-    }, []);
+        core.syncManager.notifyDataChanged(symbol);
+    }, [core]);
 
     const purgeOrphanedData = useCallback(async (watchlist: string[]) => {
-        await db.purgeOrphanedData(watchlist);
+        await core.db.purgeOrphanedData(watchlist);
         // Notify global mutation (since multiple symbols might be removed)
-        getSyncManager().notifyDataChanged();
-    }, []);
+        core.syncManager.notifyDataChanged();
+    }, [core]);
 
     const loadAssets = useCallback(async () => {
         setState(prev => ({ ...prev, isAssetsLoading: true }));
         try {
-            const service = metaApiService(META_API_CONFIG.token, META_API_CONFIG.accountId);
-            const symbols = await service.getSymbols();
-            const mappedAssets = symbols.map(s => ({
-                id: s,
-                name: s.replace('.c', ''),
-                symbol: s,
-                price: 0,
-                change: 0
-            }));
-            setState(prev => ({
-                ...prev,
-                availableAssets: mappedAssets,
-                isAssetsLoading: false
-            }));
-            return mappedAssets;
+            const assets = await core.dataInventory.loadAssets();
+            setState(prev => ({ ...prev, isAssetsLoading: false }));
+            return assets;
         } catch (error) {
-            console.error('Failed to load assets:', error);
             setState(prev => ({ ...prev, isAssetsLoading: false }));
             return [];
         }
-    }, []);
+    }, [core]);
 
     const setSymbol = useCallback((currentSymbol: string) => {
         setState(prev => {
@@ -174,8 +169,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             return { ...prev, currentSymbol };
         });
         // Prioritize this symbol in the sync queue (realtime priority)
-        getSyncManager().prioritize(currentSymbol);
-        getSyncManager().enqueue({
+        core.syncManager.prioritize(currentSymbol);
+        core.syncManager.enqueue({
             symbol: currentSymbol,
             timeframe: state.currentTimeframe,
             priority: 'realtime'
@@ -206,7 +201,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         init();
 
         // Reactive Bridge: Listen for background sync completion
-        const unsubscribeSync = getSyncManager().onSyncComplete(async (symbol, timeframe) => {
+        const unsubscribeSync = core.syncManager.onSyncComplete(async (symbol, timeframe) => {
             if (symbol === state.currentSymbol && timeframe === state.currentTimeframe) {
                 console.log(`[DataContext] Sync complete for ${symbol} ${timeframe}, refreshing engine & history...`);
                 // 1. Force Engine to reload this specific timeframe from DB
@@ -220,7 +215,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // Data Mutation Bridge: Listen for deletions or clears
         // If a mutation affects our current symbol or is a global clear (symbol === undefined),
         // we reset or reload our local history buffer immediately.
-        const unsubscribeMutation = getSyncManager().onDataMutation((symbol) => {
+        const unsubscribeMutation = core.syncManager.onDataMutation((symbol) => {
             if (!symbol || symbol === state.currentSymbol) {
                 console.log(`[DataContext] Data mutated for ${symbol || 'GLOBAL'}, refreshing history...`);
                 loadHistory(state.currentSymbol, state.currentTimeframe);

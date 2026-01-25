@@ -41,8 +41,11 @@ describe('TradingEngineCore Chart Instructions', () => {
             mockMarketEngine,
             mockOrderEngine,
             mockPortfolioEngine,
-            {} as any,
-            timeEngine
+            {} as any, // dataInventory
+            {} as any, // maintenance
+            timeEngine,
+            {} as any, // db
+            {} as any  // syncManager
         );
     });
 

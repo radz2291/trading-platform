@@ -20,31 +20,15 @@ const AppContent: React.FC = () => {
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
   const { isMobile } = useResponsive();
 
-  const currentAsset = useMemo(() => {
-    const found = dataState.availableAssets.find(a => a.id === dataState.currentSymbol);
-    if (found) return found;
-
-    if (dataState.availableAssets.length > 0) return dataState.availableAssets[0];
-
-    return {
-      id: dataState.currentSymbol,
-      name: dataState.currentSymbol,
-      symbol: dataState.currentSymbol,
-      price: 0,
-      change: 0
-    };
-  }, [dataState.currentSymbol, dataState.availableAssets]);
 
   return (
     <LayoutComposition
       isMobile={isMobile}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
-      currentAsset={currentAsset}
     >
       <main className="flex-1 flex flex-col relative min-h-0">
         <GlobalMenuManager
-          currentAsset={currentAsset}
           isDrawingToolbarVisible={isDrawingToolbarVisible}
           setIsDrawingToolbarVisible={setIsDrawingToolbarVisible}
         />
@@ -70,7 +54,7 @@ const AppContent: React.FC = () => {
           </OverlayProvider>
         </div>
       </main>
-    </LayoutComposition>
+    </LayoutComposition >
   );
 };
 
