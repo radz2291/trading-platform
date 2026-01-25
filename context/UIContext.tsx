@@ -43,10 +43,22 @@ const UIContext = createContext<UIContextType | undefined>(undefined);
 // Provider
 // =============================================================================
 
-export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number }> = ({
-    children,
-    historyLength = 0
+import { useData } from './DataContext';
+import { useEngine } from './EngineContext';
+
+// ...
+
+export const UIProvider: React.FC<{ children: ReactNode }> = ({
+    children
 }) => {
+    const { state: dataState } = useData();
+    const { core } = useEngine();
+
+    // Helper to get length dynamically without triggering re-renders on every tick
+    const getHistoryLength = useCallback(() => {
+        return core.getDataLength(dataState.currentSymbol, dataState.currentTimeframe);
+    }, [core, dataState.currentSymbol, dataState.currentTimeframe]);
+
     const [state, setState] = useState<UIState>(() => {
         const persistedChartSettings = loadChartSettings();
         return {
@@ -76,13 +88,14 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
     }, [state.chartSettings]);
 
     const toggleReplay = useCallback(() => {
+        const len = getHistoryLength();
         setState(prev => ({
             ...prev,
             isReplayMode: !prev.isReplayMode,
             isPlaying: false,
-            replayIndex: prev.isReplayMode ? 0 : Math.max(0, historyLength - 100)
+            replayIndex: prev.isReplayMode ? 0 : Math.max(0, len - 100)
         }));
-    }, [historyLength]);
+    }, [getHistoryLength]);
 
     const toggleIndicator = useCallback((id: IndicatorType) => {
         setState(prev => ({
@@ -98,13 +111,14 @@ export const UIProvider: React.FC<{ children: ReactNode; historyLength?: number 
     }, []);
 
     const stepReplay = useCallback(() => {
+        const len = getHistoryLength();
         setState(prev => {
-            if (prev.replayIndex < historyLength) {
+            if (prev.replayIndex < len) {
                 return { ...prev, replayIndex: prev.replayIndex + 1 };
             }
             return { ...prev, isPlaying: false };
         });
-    }, [historyLength]);
+    }, [getHistoryLength]);
 
     const setDrawingTool = useCallback((activeDrawingTool: DrawingTool) => {
         setState(prev => ({ ...prev, activeDrawingTool }));

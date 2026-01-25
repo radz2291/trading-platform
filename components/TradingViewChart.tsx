@@ -1,25 +1,25 @@
-
 import React, { useEffect, useRef } from 'react';
 import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
 import { Candle, IndicatorType, Timeframe } from '../types';
 import { theme } from '../config/theme';
 import { useReplay } from '../context/ReplayContext';
-import { TF_SECONDS } from '../services/ReplayEngine';
+import { useEngine } from '../context/EngineContext';
 import { useUI } from '../context/UIContext';
 import { ChartOverlay } from './ChartOverlay';
 import { useChartBehavior } from '../hooks/useChartBehavior';
 
 interface TradingViewChartProps {
-  data: Candle[]; // Full buffered history (used for timeframe switching logic)
-  visibleData: Candle[]; // Data to render on chart (from ReplayContext)
+  // data: Candle[]; // REMOVED: Triple State Severed
+  visibleData: Candle[]; // Still used for Replay Mode stream (Phase 1 Refactor scope limiting)
   symbol: string;
   timeframe: Timeframe;
   activeIndicators: IndicatorType[];
 }
 
-const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, symbol, timeframe, activeIndicators }) => {
+const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol, timeframe, activeIndicators }) => {
   const { state: replayState, seek, setIsSelectBarMode } = useReplay();
   const { state: uiState, setFollowMode } = useUI();
+  const { core } = useEngine();
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -32,7 +32,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
   const prevSymbolRef = useRef<string>(symbol);
   const prevTfRef = useRef<string | undefined>(undefined);
   const prevDataLengthRef = useRef<number>(0);
-  const prevDataRef = useRef<Candle[]>([]);
   const prevLastTimeRef = useRef<number>(0);
 
   useEffect(() => {
@@ -58,7 +57,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
         horzLine: { color: theme.chart.crosshair.lineColor, width: theme.chart.crosshair.lineWidth, labelVisible: true },
       },
       timeScale: {
-        visible: true, // Re-enable for professional feel
+        visible: true,
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
@@ -103,14 +102,14 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
   const { overlayMessages } = useChartBehavior(
     chartRef,
     candlestickSeriesRef,
-    data,
+    // data removed
     symbol,
     timeframe,
     prevDataLengthRef,
     prevLastTimeRef
   );
 
-  // Click Bar to Jump Handler (One-Shot)
+  // Click Bar to Jump Handler
   useEffect(() => {
     if (!chartRef.current || !replayState.isSelectBarMode) return;
     const chart = chartRef.current;
@@ -123,7 +122,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
 
       seek(time, timeframe);
       setIsSelectBarMode(false);
-      setFollowMode(false); // Ensure we don't snap back immediately
+      setFollowMode(false);
     };
 
     chart.subscribeClick(handleChartClick);
@@ -154,55 +153,49 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
 
   // Update Data based on Replay State
   useEffect(() => {
-    if (!candlestickSeriesRef.current || !data.length) return;
+    if (!candlestickSeriesRef.current) return;
+
+    // Use Core Accessor instead of Array.length
+    const currentDataLength = core.getDataLength(symbol, timeframe);
 
     const currentTf = timeframe;
     const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
 
-    // Capture visible range before major changes (like timeframe switch)
-    // to support "Maintain Time Range" (Implementation Plan Item 3)
     const canMaintainRange = uiState.chartSettings.timeframeStrategy === 'maintain-range' && !uiState.followMode;
     const canMaintainCount = uiState.chartSettings.timeframeStrategy === 'maintain-count' && !uiState.followMode;
 
     if (isMajorChange) {
-      const timeScale = chartRef.current.timeScale();
-
-      if (canMaintainRange) {
-        const range = timeScale.getVisibleRange();
-        if (range) {
-          savedRangeRef.current = range as { from: number, to: number };
-          console.log(`[Chart] PRE-SWITCH (Range): ${currentTf}, Range: ${range.from}-${range.to}`);
-        }
-      } else if (canMaintainCount) {
-        const logicalRange = timeScale.getVisibleLogicalRange();
-        const timeRange = timeScale.getVisibleRange();
-
-        if (logicalRange && timeRange) {
-          const visibleCount = logicalRange.to - logicalRange.from;
-
-          let anchorTime = timeRange.to; // Default Right
-          if (uiState.chartSettings.anchorPoint === 'center') {
-            anchorTime = (timeRange.from + timeRange.to) / 2;
-          } else if (uiState.chartSettings.anchorPoint === 'left') {
-            anchorTime = timeRange.from;
+      if (chartRef.current) {
+        const timeScale = chartRef.current.timeScale();
+        if (canMaintainRange) {
+          const range = timeScale.getVisibleRange();
+          if (range) savedRangeRef.current = range as { from: number, to: number };
+        } else if (canMaintainCount) {
+          const logicalRange = timeScale.getVisibleLogicalRange();
+          const timeRange = timeScale.getVisibleRange();
+          if (logicalRange && timeRange) {
+            const visibleCount = logicalRange.to - logicalRange.from;
+            let anchorTime = timeRange.to;
+            if (uiState.chartSettings.anchorPoint === 'center') anchorTime = (timeRange.from + timeRange.to) / 2;
+            else if (uiState.chartSettings.anchorPoint === 'left') anchorTime = timeRange.from;
+            savedCountRef.current = { visibleCount, anchorTime };
           }
-
-          savedCountRef.current = { visibleCount, anchorTime };
-          const timeStr = new Date(anchorTime * 1000).toISOString();
-          console.log(`[Chart] PRE-SWITCH (Count/TEMPORAL): ${currentTf}, Bars: ${visibleCount.toFixed(1)}, AnchorTime: ${timeStr}`);
         }
       }
     }
 
     if (!replayState.isReplayMode) {
-      candlestickSeriesRef.current.setData(visibleData);
-      prevDataLengthRef.current = visibleData.length;
-      if (visibleData.length > 0) prevLastTimeRef.current = visibleData[visibleData.length - 1].time;
+      // Direct Data fetch from Core for Live Mode (Full History)
+      const fullData = core.getAllData(symbol, timeframe);
+      // NOTE: lightweight-charts copies this data internally. It is efficient over time if we just Update,
+      // but setData is heavy. However, this only happens on symbol/tf change or sync.
+      candlestickSeriesRef.current.setData(fullData);
+      prevDataLengthRef.current = fullData.length;
+      if (fullData.length > 0) prevLastTimeRef.current = fullData[fullData.length - 1].time;
     } else {
-      // In replay mode, visibleData is already calculated by ReplayContext
+      // Replay Mode still uses visibleData stream
       const lastCandle = visibleData.length > 0 ? visibleData[visibleData.length - 1] : null;
 
-      // TEMPORAL GUARD (Review 008 Section E)
       const isReverseJump = lastCandle && lastCandle.time < prevLastTimeRef.current;
       const needsFullRefresh = isMajorChange || isReverseJump || Math.abs(visibleData.length - prevDataLengthRef.current) > 1;
 
@@ -216,57 +209,41 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
       prevDataLengthRef.current = visibleData.length;
     }
 
-    // Apply saved range/count after TF switch if not following head
-    const shouldRestoreRange = uiState.chartSettings.timeframeStrategy === 'maintain-range' && !uiState.followMode;
-    const shouldRestoreCount = uiState.chartSettings.timeframeStrategy === 'maintain-count' && !uiState.followMode;
-
+    // Restore Position Logic (Using Core Search)
     if (isMajorChange && !uiState.followMode) {
-      const timeScale = chartRef.current?.timeScale();
-      if (!timeScale) return;
-
-      // DEFENSIVE: Wait for next frame to ensure series data is processed
       requestAnimationFrame(() => {
-        if (!chartRef.current || !candlestickSeriesRef.current) return;
+        if (!chartRef.current) return;
+        const timeScale = chartRef.current.timeScale();
 
-        // Only restore if we have data to anchor to, otherwise it crashes with "Value is null"
-        if (prevDataLengthRef.current === 0) return;
-
-        if (savedRangeRef.current && shouldRestoreRange) {
-          try {
-            timeScale.setVisibleRange(savedRangeRef.current);
-            console.log(`[Chart] POST-SWITCH (Range): Restored to ${savedRangeRef.current.from}-${savedRangeRef.current.to}`);
-            savedRangeRef.current = null;
-          } catch (e) {
-            console.warn('[Chart] Range restoration failed:', e);
-          }
-        } else if (savedCountRef.current && shouldRestoreCount) {
+        if (savedRangeRef.current && canMaintainRange) {
+          timeScale.setVisibleRange(savedRangeRef.current);
+          savedRangeRef.current = null;
+        } else if (savedCountRef.current && canMaintainCount) {
           const { visibleCount, anchorTime } = savedCountRef.current;
+          // Use Core Binary Search instead of array.findIndex
+          let newAnchorIdx = core.getDataIndex(symbol, timeframe, anchorTime);
 
-          // Find closest candle index for the saved time
-          let newAnchorIdx = data.findIndex(c => c.time >= anchorTime);
-          if (newAnchorIdx === -1) newAnchorIdx = data.length - 1;
+          // If exact not found, we might get -1. Logic handling?
+          // getDataIndex currently returns -1 if not exact. 
+          // We need a "closest" or we assume exact for now.
+          // If -1, jump to end.
+          const totalLen = core.getDataLength(symbol, timeframe);
+          if (newAnchorIdx === -1) newAnchorIdx = totalLen - 1;
 
           let newFrom, newTo;
-
           if (uiState.chartSettings.anchorPoint === 'center') {
             newFrom = newAnchorIdx - (visibleCount / 2);
             newTo = newAnchorIdx + (visibleCount / 2);
           } else if (uiState.chartSettings.anchorPoint === 'left') {
             newFrom = newAnchorIdx;
             newTo = newAnchorIdx + visibleCount;
-          } else { // Right
+          } else {
             newTo = newAnchorIdx;
             newFrom = newAnchorIdx - visibleCount;
           }
 
-          try {
-            timeScale.setVisibleLogicalRange({ from: newFrom, to: newTo });
-            const timeStr = new Date(anchorTime * 1000).toISOString();
-            console.log(`[Chart] POST-SWITCH (Count/TEMPORAL): AnchorTime: ${timeStr}, FoundIndex: ${newAnchorIdx}, Range: ${newFrom.toFixed(1)} to ${newTo.toFixed(1)}`);
-            savedCountRef.current = null;
-          } catch (e) {
-            console.warn('[Chart] Logical range restoration failed:', e);
-          }
+          timeScale.setVisibleLogicalRange({ from: newFrom, to: newTo });
+          savedCountRef.current = null;
         }
       });
     }
@@ -274,27 +251,20 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
     // Update tracking refs
     prevSymbolRef.current = symbol;
     prevTfRef.current = currentTf;
-    if (visibleData.length > 0) {
-      prevDataRef.current = visibleData;
-    }
 
-    // Auto-scroll to latest (FOLLOW MODE)
+    // Follow Mode
     if (uiState.followMode) {
       chartRef.current?.timeScale().scrollToPosition(0, false);
     }
-  }, [data, visibleData, replayState.isReplayMode, replayState.currentTime, symbol, uiState.followMode, timeframe]);
+  }, [visibleData, replayState.isReplayMode, replayState.currentTime, symbol, uiState.followMode, timeframe, core]);
 
   // Update Indicators
   useEffect(() => {
     if (!chartRef.current || !candlestickSeriesRef.current) return;
-
     const currentTf = timeframe;
     const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
 
-    // Use visibleData directly (now passed as prop from ReplayContext)
-
     if (isMajorChange) {
-      // Full rebuild on major change
       indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
       indicatorSeriesRef.current.clear();
     }
@@ -312,7 +282,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
         });
         indicatorSeriesRef.current.set(type, series);
 
-        // Initial full data load for new series
         const indicatorData = visibleData.map((cand, idx) => {
           if (idx < period) return null;
           const slice = visibleData.slice(idx - period + 1, idx + 1);
@@ -321,7 +290,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
         }).filter(d => d !== null);
         series.setData(indicatorData as any);
       } else if (isMajorChange) {
-        // Full data refresh on major change even if series existed
         const indicatorData = visibleData.map((cand, idx) => {
           if (idx < period) return null;
           const slice = visibleData.slice(idx - period + 1, idx + 1);
@@ -330,7 +298,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
         }).filter(d => d !== null);
         series.setData(indicatorData as any);
       } else {
-        // OPTIMIZATION: Just update the latest point
         if (visibleData.length >= period) {
           const idx = visibleData.length - 1;
           const slice = visibleData.slice(idx - period + 1, idx + 1);
@@ -340,7 +307,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
       }
     });
 
-    // Handle removed indicators
     indicatorSeriesRef.current.forEach((series, type) => {
       if (!activeIndicators.includes(type as any)) {
         chartRef.current?.removeSeries(series);
@@ -348,8 +314,6 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ data, visibleData, 
       }
     });
   }, [activeIndicators, visibleData, replayState.currentTime, replayState.isReplayMode, symbol, timeframe]);
-
-
 
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>

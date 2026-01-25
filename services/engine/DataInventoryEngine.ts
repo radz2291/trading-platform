@@ -1,0 +1,88 @@
+
+import { Asset } from '../../types';
+import { SyncState, getSyncManager } from '../SyncManager';
+import { DEFAULT_WATCHLIST, STORAGE_KEYS } from '../../config/defaults';
+
+export interface DataInventoryState {
+    watchlist: string[];
+    availableAssets: Asset[];
+    syncState: SyncState;
+}
+
+const WATCHLIST_STORAGE_KEY = 'agilium_watchlist'; // Matches test expectation
+
+export class DataInventoryEngine {
+    private watchlist: string[] = [];
+    private availableAssets: Asset[] = [];
+    private subscribers: ((state: DataInventoryState) => void)[] = [];
+
+    constructor() {
+        this.loadWatchlist();
+    }
+
+    getWatchlist(): string[] {
+        return [...this.watchlist];
+    }
+
+    addToWatchlist(symbol: string): void {
+        if (this.watchlist.includes(symbol)) return;
+
+        this.watchlist.push(symbol);
+        this.saveWatchlist();
+
+        // Trigger background sync for the new symbol
+        getSyncManager().enqueueWatchlist([symbol], ['1h', '15m']);
+
+        this.notifySubscribers();
+    }
+
+    removeFromWatchlist(symbol: string): void {
+        this.watchlist = this.watchlist.filter(s => s !== symbol);
+        this.saveWatchlist();
+        this.notifySubscribers();
+    }
+
+    getState(): DataInventoryState {
+        return {
+            watchlist: this.getWatchlist(),
+            availableAssets: this.availableAssets,
+            syncState: getSyncManager().getState()
+        };
+    }
+
+    subscribe(callback: (state: DataInventoryState) => void): () => void {
+        this.subscribers.push(callback);
+        return () => {
+            this.subscribers = this.subscribers.filter(s => s !== callback);
+        };
+    }
+
+    private notifySubscribers(): void {
+        const state = this.getState();
+        this.subscribers.forEach(cb => cb(state));
+    }
+
+    private loadWatchlist(): void {
+        try {
+            const stored = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    this.watchlist = parsed;
+                    return;
+                }
+            }
+        } catch (e) {
+            console.warn('Failed to load watchlist', e);
+        }
+        this.watchlist = [...DEFAULT_WATCHLIST];
+    }
+
+    private saveWatchlist(): void {
+        try {
+            localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(this.watchlist));
+        } catch (e) {
+            console.warn('Failed to save watchlist', e);
+        }
+    }
+}

@@ -4,21 +4,25 @@ import { UIProvider } from './UIContext';
 import { WatchlistProvider } from './WatchlistContext';
 import { ReplayProvider } from './ReplayContext';
 
+import { EngineProvider } from './EngineContext';
+
 /**
  * CombinedProvider wraps all context providers in the correct order.
  * This is the single entry point for providing global state to the app.
  */
 export const CombinedProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     return (
-        <DataProvider>
-            <WatchlistProvider>
-                <UIProviderWithData>
-                    <ReplayProvider>
-                        {children}
-                    </ReplayProvider>
-                </UIProviderWithData>
-            </WatchlistProvider>
-        </DataProvider>
+        <EngineProvider>
+            <DataProvider>
+                <WatchlistProvider>
+                    <UIProvider>
+                        <ReplayProvider>
+                            {children}
+                        </ReplayProvider>
+                    </UIProvider>
+                </WatchlistProvider>
+            </DataProvider>
+        </EngineProvider>
     );
 };
 
@@ -28,14 +32,8 @@ export const CombinedProvider: React.FC<{ children: ReactNode }> = ({ children }
  */
 import { useData } from './DataContext';
 
-const UIProviderWithData: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const { state } = useData();
-    return (
-        <UIProvider historyLength={state.history.length}>
-            {children}
-        </UIProvider>
-    );
-};
+// REMOVED: UIProviderWithData. UIProvider now handles its own data dependencies via hooks.
+// export const CombinedProvider ... updated below
 
 // Re-export all hooks for convenience
 export { useData, TIMEFRAMES } from './DataContext';

@@ -5,6 +5,7 @@ import { META_API_CONFIG } from '../config';
 import { db } from '../services/DatabaseService';
 import { getSyncManager } from '../services/SyncManager';
 import { DEFAULT_SYMBOL, DEFAULT_TIMEFRAME, DEFAULT_CANDLE_LIMIT, STORAGE_KEYS } from '../config/defaults';
+import { useEngine } from './EngineContext';
 
 // =============================================================================
 // Types
@@ -14,7 +15,7 @@ interface DataState {
     currentSymbol: string;
     currentTimeframe: Timeframe;
     chartCandleLimit: number; // Configurable limit for history display
-    history: Candle[];
+    // history: Candle[]; // REMOVED: Triple State Severed
     isLoading: boolean;
     availableAssets: Asset[];
     isAssetsLoading: boolean;
@@ -34,10 +35,8 @@ interface DataContextType {
 }
 
 // =============================================================================
-// Context
+// Constants
 // =============================================================================
-
-const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
@@ -65,17 +64,21 @@ const saveSessionState = (symbol: string, timeframe: Timeframe): void => {
 };
 
 // =============================================================================
-// Provider
+// Context
 // =============================================================================
 
+const DataContext = createContext<DataContextType | undefined>(undefined);
+
+// ... (Constants moved down or kept)
+
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+    const { core } = useEngine();
     const [state, setState] = useState<DataState>(() => {
         const { symbol, timeframe } = loadSessionState();
         return {
             currentSymbol: symbol,
             currentTimeframe: timeframe,
             chartCandleLimit: DEFAULT_CANDLE_LIMIT,
-            history: [],
             isLoading: false,
             availableAssets: [],
             isAssetsLoading: true,
@@ -86,27 +89,31 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const loadHistory = useCallback(async (symbol: string, tf: Timeframe) => {
         setState(prev => ({ ...prev, isLoading: true }));
         try {
-            // Fetch from local DB (already synced) with configurable limit
-            // Limit of 0 means "all available"
+            // Force Headless Engine to Hydrate (Load from DB to RAM)
+            // The UI (Chart) will pull from Engine via useEngine()
             const limit = state.chartCandleLimit || undefined;
-            const data = await db.getCandles(symbol, tf, limit);
+            // Note: core.hydrate currently loads all? or we need to respect limit? 
+            // Core logic manages data. Passing limit might be a future enhancement. 
+            // For now, hydration loads standard history.
 
-            // If no cached data, trigger a background sync and show empty
-            if (data.length === 0) {
+            // We check if data exists by asking the engine boundaries or just hydrating.
+            await core.hydrate(symbol, tf);
+
+            const boundaries = core.getBoundaries(symbol);
+            if (!boundaries.first) {
                 console.log(`[DataContext] No cached data for ${symbol} ${tf}, triggering sync...`);
                 getSyncManager().enqueue({ symbol, timeframe: tf, priority: 'high' });
             }
 
             setState(prev => ({
                 ...prev,
-                history: data,
                 isLoading: false,
             }));
         } catch (error) {
             console.error('Failed to load history:', error);
             setState(prev => ({ ...prev, isLoading: false }));
         }
-    }, [state.chartCandleLimit]);
+    }, [state.chartCandleLimit, core]);
 
     const downloadData = useCallback(async (symbol: string, tf: Timeframe, options?: { limit?: number; start?: Date }) => {
         try {
@@ -179,7 +186,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const setTimeframe = useCallback((currentTimeframe: Timeframe) => {
         setState(prev => {
             saveSessionState(prev.currentSymbol, currentTimeframe);
-            return { ...prev, currentTimeframe, history: [], isLoading: true };
+            return { ...prev, currentTimeframe, isLoading: true };
         });
         loadHistory(state.currentSymbol, currentTimeframe);
     }, [loadHistory, state.currentSymbol]);
@@ -199,9 +206,13 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         init();
 
         // Reactive Bridge: Listen for background sync completion
-        const unsubscribeSync = getSyncManager().onSyncComplete((symbol, timeframe) => {
+        const unsubscribeSync = getSyncManager().onSyncComplete(async (symbol, timeframe) => {
             if (symbol === state.currentSymbol && timeframe === state.currentTimeframe) {
-                console.log(`[DataContext] Sync complete for ${symbol} ${timeframe}, refreshing history...`);
+                console.log(`[DataContext] Sync complete for ${symbol} ${timeframe}, refreshing engine & history...`);
+                // 1. Force Engine to reload this specific timeframe from DB
+                await core.hydrate(symbol, timeframe);
+
+                // 2. Refresh local context state (passive view)
                 loadHistory(symbol, timeframe);
             }
         });

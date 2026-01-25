@@ -1,17 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { getSyncManager, SyncState } from '../services/SyncManager';
+import { SyncState, getSyncManager } from '../services/SyncManager';
 import { Asset } from '../types';
-import { DEFAULT_WATCHLIST, STORAGE_KEYS } from '../config/defaults';
-
-// =============================================================================
-// Constants
-// =============================================================================
-
-const WATCHLIST_STORAGE_KEY = STORAGE_KEYS.WATCHLIST;
-
-// =============================================================================
-// Types
-// =============================================================================
+import { useEngine } from './EngineContext';
+import { DataInventoryState } from '../services/engine/DataInventoryEngine';
 
 interface WatchlistContextType {
     watchlist: string[];
@@ -19,102 +10,55 @@ interface WatchlistContextType {
     removeFromWatchlist: (symbolId: string) => void;
     syncState: SyncState;
     startSync: (availableAssets: Asset[]) => void;
-    // Convenience accessor for progress (0-100)
     syncProgress: number;
 }
 
-// =============================================================================
-// Persistence Helpers
-// =============================================================================
-
-const loadWatchlist = (): string[] => {
-    try {
-        const stored = localStorage.getItem(WATCHLIST_STORAGE_KEY);
-        if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                return parsed;
-            }
-        }
-    } catch (error) {
-        console.warn('Failed to load watchlist from localStorage:', error);
-    }
-    return DEFAULT_WATCHLIST;
-};
-
-const saveWatchlist = (watchlist: string[]): void => {
-    try {
-        localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(watchlist));
-    } catch (error) {
-        console.warn('Failed to save watchlist to localStorage:', error);
-    }
-};
-
-// =============================================================================
-// Context
-// =============================================================================
-
 const WatchlistContext = createContext<WatchlistContextType | undefined>(undefined);
 
-// =============================================================================
-// Provider
-// =============================================================================
-
 export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [watchlist, setWatchlist] = useState<string[]>(loadWatchlist);
-    const [syncState, setSyncState] = useState<SyncState>(() => getSyncManager().getState());
+    // Access the Headless Core
+    const { core } = useEngine();
 
-    // Subscribe to SyncManager state changes
+    // Initial state from the engine
+    const [state, setState] = useState<DataInventoryState>(core.dataInventory.getState());
+
+    // Subscribe to Engine events
     useEffect(() => {
-        const unsubscribe = getSyncManager().subscribe(setSyncState);
+        const unsubscribe = core.dataInventory.subscribe(setState);
         return unsubscribe;
-    }, []);
+    }, [core]);
 
-    // Persist watchlist to localStorage whenever it changes
-    useEffect(() => {
-        saveWatchlist(watchlist);
-    }, [watchlist]);
-
+    // Forward Actions to the Engine
     const addToWatchlist = useCallback((symbolId: string) => {
-        setWatchlist(prev => {
-            if (prev.includes(symbolId)) return prev;
-            const newList = [...prev, symbolId];
-            // Enqueue new symbol for background sync
-            getSyncManager().enqueueWatchlist([symbolId], ['1h', '15m']);
-            return newList;
-        });
-    }, []);
+        core.dataInventory.addToWatchlist(symbolId);
+    }, [core]);
 
     const removeFromWatchlist = useCallback((symbolId: string) => {
-        setWatchlist(prev => prev.filter(id => id !== symbolId));
-    }, []);
+        core.dataInventory.removeFromWatchlist(symbolId);
+    }, [core]);
 
     const startSync = useCallback((availableAssets: Asset[]) => {
-        if (availableAssets.length === 0) return;
-        // Enqueue entire watchlist for background sync
+        const watchlist = core.dataInventory.getWatchlist();
+        if (watchlist.length === 0) return;
         getSyncManager().enqueueWatchlist(watchlist, ['1h', '15m']);
-    }, [watchlist]);
+    }, [core]);
 
-    // Compute progress percentage from syncState
-    const syncProgress = syncState.totalTasks > 0
-        ? Math.round((syncState.completedTasks / syncState.totalTasks) * 100)
-        : (syncState.status === 'idle' ? 100 : 0);
+    // Compute progress (Read-only view of Engine state)
+    const syncProgress = state.syncState.totalTasks > 0
+        ? Math.round((state.syncState.completedTasks / state.syncState.totalTasks) * 100)
+        : (state.syncState.status === 'idle' ? 100 : 0);
 
     const value = React.useMemo(() => ({
-        watchlist,
+        watchlist: state.watchlist,
         addToWatchlist,
         removeFromWatchlist,
-        syncState,
+        syncState: state.syncState,
         startSync,
         syncProgress,
-    }), [watchlist, addToWatchlist, removeFromWatchlist, syncState, startSync, syncProgress]);
+    }), [state.watchlist, addToWatchlist, removeFromWatchlist, state.syncState, startSync, syncProgress]);
 
     return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;
 };
-
-// =============================================================================
-// Hook
-// =============================================================================
 
 export const useWatchlist = () => {
     const context = useContext(WatchlistContext);

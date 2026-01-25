@@ -53,7 +53,6 @@ const AppContent: React.FC = () => {
           <OverlayProvider>
             <ChartWorkspace overlays={<OverlayContainer />}>
               <TradingViewChart
-                data={dataState.history}
                 visibleData={replayState.visibleData}
                 symbol={dataState.currentSymbol}
                 timeframe={dataState.currentTimeframe}
