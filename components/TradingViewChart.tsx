@@ -13,10 +13,9 @@ interface TradingViewChartProps {
   visibleData: Candle[]; // Still used for Replay Mode stream (Phase 1 Refactor scope limiting)
   symbol: string;
   timeframe: Timeframe;
-  activeIndicators: IndicatorType[];
 }
 
-const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol, timeframe, activeIndicators }) => {
+const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol, timeframe }) => {
   const { state: replayState, seek, setIsSelectBarMode } = useReplay();
   const { state: uiState, setFollowMode } = useUI();
   const { core } = useEngine();
@@ -24,7 +23,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
-  const indicatorSeriesRef = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
+  // indicatorSeriesRef removed
   const savedRangeRef = useRef<{ from: number, to: number } | null>(null);
   const savedCountRef = useRef<{ visibleCount: number, anchorTime: number } | null>(null);
 
@@ -185,28 +184,49 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol
     }
 
     if (!replayState.isReplayMode) {
-      // Direct Data fetch from Core for Live Mode (Full History)
-      const fullData = core.getAllData(symbol, timeframe);
-      // NOTE: lightweight-charts copies this data internally. It is efficient over time if we just Update,
-      // but setData is heavy. However, this only happens on symbol/tf change or sync.
-      candlestickSeriesRef.current.setData(fullData);
-      prevDataLengthRef.current = fullData.length;
-      if (fullData.length > 0) prevLastTimeRef.current = fullData[fullData.length - 1].time;
-    } else {
-      // Replay Mode still uses visibleData stream
-      const lastCandle = visibleData.length > 0 ? visibleData[visibleData.length - 1] : null;
+      // Live Mode: Ask Core what to do
+      // Note: Live mode usually has "All Data" available immediately, so it might be a SET initially then UPDATEs.
+      // For simplicity, we can trust the Core instruction to handle initializing if prevLength is 0.
+      const instruction = core.getChartInstruction(symbol, timeframe, prevLastTimeRef.current, prevDataLengthRef.current);
 
-      const isReverseJump = lastCandle && lastCandle.time < prevLastTimeRef.current;
-      const needsFullRefresh = isMajorChange || isReverseJump || Math.abs(visibleData.length - prevDataLengthRef.current) > 1;
-
-      if (needsFullRefresh) {
-        candlestickSeriesRef.current.setData(visibleData);
-      } else if (lastCandle) {
-        candlestickSeriesRef.current.update(lastCandle);
+      if (instruction.type === 'SET' && instruction.data) {
+        candlestickSeriesRef.current.setData(instruction.data);
+        const last = instruction.data[instruction.data.length - 1];
+        if (last) prevLastTimeRef.current = last.time;
+        prevDataLengthRef.current = instruction.data.length;
+      } else if (instruction.type === 'UPDATE' && instruction.data) {
+        candlestickSeriesRef.current.update(instruction.data);
+        prevLastTimeRef.current = instruction.data.time;
+        // Approximation: if update time > prev time, length++
+        // But core has exact length if needed. getChartInstruction doesn't return length.
+        // We can just query core logic or trust incremental.
+        // For accurate length tracking, we should probably fetch it or have instruction return it.
+        // For now, let's just query core for new length to be safe.
+        prevDataLengthRef.current = core.getDataLength(symbol, timeframe);
       }
 
-      if (lastCandle) prevLastTimeRef.current = lastCandle.time;
-      prevDataLengthRef.current = visibleData.length;
+    } else {
+      // Replay Mode:
+      // The logic is SIMILAR, but the source of truth is strictly what 'visibleData' prop provided?
+      // Actually, the Core REF already has the data because `useReplay` calls `core.tick()`
+      // But the React props pass `visibleData`.
+      // Sever Triple State means we should stop relying on `visibleData` prop for diffing and use Core.
+      // However, `TradingViewChart` receives `visibleData` from parent.
+      // If we switch to `getChartInstruction`, we are ignoring `visibleData` prop partially.
+      // Let's rely on Core.
+
+      const instruction = core.getChartInstruction(symbol, timeframe, prevLastTimeRef.current, prevDataLengthRef.current);
+
+      if (instruction.type === 'SET' && instruction.data) {
+        candlestickSeriesRef.current.setData(instruction.data);
+        const last = instruction.data[instruction.data.length - 1];
+        if (last) prevLastTimeRef.current = last.time;
+        prevDataLengthRef.current = instruction.data.length;
+      } else if (instruction.type === 'UPDATE' && instruction.data) {
+        candlestickSeriesRef.current.update(instruction.data);
+        prevLastTimeRef.current = instruction.data.time;
+        prevDataLengthRef.current = core.getDataLength(symbol, timeframe);
+      }
     }
 
     // Restore Position Logic (Using Core Search)
@@ -258,62 +278,8 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ visibleData, symbol
     }
   }, [visibleData, replayState.isReplayMode, replayState.currentTime, symbol, uiState.followMode, timeframe, core]);
 
-  // Update Indicators
-  useEffect(() => {
-    if (!chartRef.current || !candlestickSeriesRef.current) return;
-    const currentTf = timeframe;
-    const isMajorChange = symbol !== prevSymbolRef.current || currentTf !== prevTfRef.current;
+  // Indicators removed
 
-    if (isMajorChange) {
-      indicatorSeriesRef.current.forEach(series => chartRef.current?.removeSeries(series));
-      indicatorSeriesRef.current.clear();
-    }
-
-    activeIndicators.forEach(type => {
-      let series = indicatorSeriesRef.current.get(type);
-      const period = parseInt(type.split('_')[1] || '20');
-
-      if (!series) {
-        series = chartRef.current!.addLineSeries({
-          color: theme.indicators[type] || '#C1B4FF',
-          lineWidth: 1,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        indicatorSeriesRef.current.set(type, series);
-
-        const indicatorData = visibleData.map((cand, idx) => {
-          if (idx < period) return null;
-          const slice = visibleData.slice(idx - period + 1, idx + 1);
-          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
-          return { time: cand.time, value: avg };
-        }).filter(d => d !== null);
-        series.setData(indicatorData as any);
-      } else if (isMajorChange) {
-        const indicatorData = visibleData.map((cand, idx) => {
-          if (idx < period) return null;
-          const slice = visibleData.slice(idx - period + 1, idx + 1);
-          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
-          return { time: cand.time, value: avg };
-        }).filter(d => d !== null);
-        series.setData(indicatorData as any);
-      } else {
-        if (visibleData.length >= period) {
-          const idx = visibleData.length - 1;
-          const slice = visibleData.slice(idx - period + 1, idx + 1);
-          const avg = slice.reduce((sum, c) => sum + c.close, 0) / period;
-          series.update({ time: visibleData[idx].time, value: avg } as any);
-        }
-      }
-    });
-
-    indicatorSeriesRef.current.forEach((series, type) => {
-      if (!activeIndicators.includes(type as any)) {
-        chartRef.current?.removeSeries(series);
-        indicatorSeriesRef.current.delete(type);
-      }
-    });
-  }, [activeIndicators, visibleData, replayState.currentTime, replayState.isReplayMode, symbol, timeframe]);
 
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>

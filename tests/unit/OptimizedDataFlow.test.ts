@@ -23,7 +23,14 @@ describe('Optimized Data Flow (Severing Triple State)', () => {
     }));
 
     beforeEach(() => {
-        core = new TradingEngineCore();
+        // @ts-ignore - Mocking/Simple params for test
+        core = new TradingEngineCore(
+            new MarketEngine(),
+            new (class MockOrderEngine { }) as any,
+            new (class MockPortfolioEngine {
+                getState() { return { positions: [], balance: 10000, equity: 10000 }; }
+            }) as any
+        );
         // Manually inject data to skip DB call complexity for this logic test
         core.loadData(symbol, tf, mockData);
     });

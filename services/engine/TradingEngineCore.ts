@@ -27,12 +27,18 @@ export class TradingEngineCore {
     private hydratedSymbols: Set<string> = new Set();
     private subscribers: ((state: EngineState) => void)[] = [];
 
-    constructor(initialBalance: number = 10000) {
-        this.timeEngine = new TimeEngine();
-        this.marketEngine = new MarketEngine();
-        this.orderEngine = new OrderEngine();
-        this.portfolioEngine = new PortfolioEngine(initialBalance);
-        this.dataInventory = new DataInventoryEngine();
+    constructor(
+        marketEngine: MarketEngine,
+        orderEngine: OrderEngine,
+        portfolioEngine: PortfolioEngine,
+        dataInventoryEngine: DataInventoryEngine = new DataInventoryEngine(),
+        timeEngine: TimeEngine = new TimeEngine()
+    ) {
+        this.marketEngine = marketEngine;
+        this.orderEngine = orderEngine;
+        this.portfolioEngine = portfolioEngine;
+        this.dataInventory = dataInventoryEngine;
+        this.timeEngine = timeEngine;
 
         // Bind heartbeat to tick
         this.timeEngine.onTick(() => this.tick());
@@ -195,6 +201,44 @@ export class TradingEngineCore {
 
     getAllData(symbol: string, timeframe: Timeframe): Candle[] {
         return this.marketEngine.getAllData(symbol, timeframe);
+    }
+
+    /**
+     * Determines the most efficient update strategy for the chart.
+     * Severing the "Triple State" by moving decision logic to the Core.
+     */
+    getChartInstruction(
+        symbol: string,
+        timeframe: Timeframe,
+        prevLastTime: number,
+        prevLength: number
+    ): { type: 'SET' | 'UPDATE' | 'NONE', data?: any } {
+        const currentLength = this.marketEngine.getDataLength(symbol, timeframe);
+
+        // If empty, nothing to do (or maybe clear?)
+        if (currentLength === 0) return { type: 'NONE' };
+
+        // If major mismatch in length (e.g. data loaded, or switch symbol/tf which usually resets length refs to 0 externally first)
+        // OR if jump backwards detected (reset) -> SET
+        const candles = this.marketEngine.getVisibleHistory(symbol, timeframe, this.timeEngine.getTime());
+        const lastCandle = candles[candles.length - 1];
+
+        if (!lastCandle) return { type: 'NONE' };
+
+        const isBackwardsJump = lastCandle.time < prevLastTime;
+        const isMajorChange = Math.abs(candles.length - prevLength) > 1;
+
+        if (isBackwardsJump || isMajorChange) {
+            return { type: 'SET', data: candles };
+        }
+
+        // Intra-bar update or New Candle (Incremental)
+        // Check if we have a valid update
+        if (lastCandle.time >= prevLastTime) {
+            return { type: 'UPDATE', data: lastCandle };
+        }
+
+        return { type: 'NONE' };
     }
 
     getState(): EngineState {

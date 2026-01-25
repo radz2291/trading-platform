@@ -1,6 +1,11 @@
 
 import React, { createContext, useContext, useMemo } from 'react';
-import { TradingEngineCore, EngineState } from '../services/engine/TradingEngineCore';
+import { TradingEngineCore } from '../services/engine/TradingEngineCore';
+import { MarketEngine } from '../services/engine/MarketEngine';
+import { OrderEngine } from '../services/engine/OrderEngine';
+import { PortfolioEngine } from '../services/engine/PortfolioEngine';
+import { DataInventoryEngine } from '../services/engine/DataInventoryEngine';
+import { TimeEngine } from '../services/engine/TimeEngine';
 
 interface EngineContextType {
     core: TradingEngineCore;
@@ -8,8 +13,23 @@ interface EngineContextType {
 
 const EngineContext = createContext<EngineContextType | undefined>(undefined);
 
-// Singleton instance to ensure only one engine exists per app session
-const globalCore = new TradingEngineCore();
+// Instantiate dependencies
+// NOTE: TimeEngine is usually internal but we can also inject it if needed, or keep it internal.
+// Based on the failing test, we are injecting mockTimeEngine, so we should inject it here too.
+const marketEngine = new MarketEngine();
+const orderEngine = new OrderEngine();
+const portfolioEngine = new PortfolioEngine(10000);
+const dataInventoryEngine = new DataInventoryEngine();
+const timeEngine = new TimeEngine();
+
+// Dependency Injection
+const globalCore = new TradingEngineCore(
+    marketEngine,
+    orderEngine,
+    portfolioEngine,
+    dataInventoryEngine,
+    timeEngine
+);
 
 export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 

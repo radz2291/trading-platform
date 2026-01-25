@@ -56,7 +56,6 @@ const AppContent: React.FC = () => {
                 visibleData={replayState.visibleData}
                 symbol={dataState.currentSymbol}
                 timeframe={dataState.currentTimeframe}
-                activeIndicators={uiState.activeIndicators}
               />
 
               {isDrawingToolbarVisible && (

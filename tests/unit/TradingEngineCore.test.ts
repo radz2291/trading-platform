@@ -1,7 +1,9 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TradingEngineCore } from '../../services/engine/TradingEngineCore';
-import { Side, OrderType } from '../../services/engine/OrderEngine';
+import { MarketEngine } from '../../services/engine/MarketEngine';
+import { OrderEngine, Side, OrderType } from '../../services/engine/OrderEngine';
+import { PortfolioEngine } from '../../services/engine/PortfolioEngine';
 import { Candle } from '../../types';
 import fs from 'fs';
 
@@ -16,7 +18,11 @@ describe('TradingEngineCore Integration DEBUG', () => {
 
     beforeEach(() => {
         if (fs.existsSync('debug_test.log')) fs.unlinkSync('debug_test.log');
-        engine = new TradingEngineCore(10000);
+        engine = new TradingEngineCore(
+            new MarketEngine(),
+            new OrderEngine(),
+            new PortfolioEngine(10000)
+        );
         engine.loadData('BTC', '1m', [c(1000, 50000), c(1001, 51000), c(1002, 49000)]);
         engine.setMasterSymbol('BTC');
     });
@@ -52,7 +58,11 @@ describe('TradingEngineCore Integration DEBUG', () => {
     });
 
     it('should fill a limit order on a sub-tick within a larger timeframe window', () => {
-        engine = new TradingEngineCore(10000);
+        engine = new TradingEngineCore(
+            new MarketEngine(),
+            new OrderEngine(),
+            new PortfolioEngine(10000)
+        );
         const tBase = 1700006400; // Aligned
         const c15: Candle = { time: tBase, open: 100, high: 110, low: 90, close: 105 };
         const c5_1: Candle = { time: tBase, open: 100, high: 102, low: 98, close: 101 };
