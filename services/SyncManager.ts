@@ -14,7 +14,13 @@ export interface SyncTask {
     timeframe: Timeframe;
     priority: SyncPriority;
     options?: { limit?: number; start?: Date };
+    attempts?: number;
+    nextAttemptTime?: number;
 }
+
+const MAX_RETRIES = 3;
+const INITIAL_BACKOFF = 1000;
+const MAX_BACKOFF = 30000;
 
 export interface SyncState {
     status: SyncStatus;
@@ -288,14 +294,35 @@ export class SyncManager {
         this.updateState({ status: 'syncing' });
 
         while (this.queue.length > 0) {
-            const task = this.queue.shift()!;
+            // Find first task that is ready (no cooldown)
+            const now = Date.now();
+            const taskIndex = this.queue.findIndex(t => !t.nextAttemptTime || t.nextAttemptTime <= now);
+
+            if (taskIndex === -1) {
+                // All tasks are in cooldown. 
+                // Wait for the earliest one.
+                const earliestTask = this.queue.reduce((prev, curr) =>
+                    (prev.nextAttemptTime || 0) < (curr.nextAttemptTime || 0) ? prev : curr
+                );
+                const waitTime = Math.max(100, (earliestTask.nextAttemptTime || 0) - now);
+
+                this.updateState({ status: 'idle', activeTask: null });
+                this.isProcessing = false;
+
+                // Set a timer to resume
+                setTimeout(() => this.processQueue(), waitTime);
+                return;
+            }
+
+            const task = this.queue.splice(taskIndex, 1)[0];
+
             this.updateState({
                 activeTask: task,
                 queueLength: this.queue.length
             });
 
             try {
-                console.log(`SyncManager: Processing ${task.symbol} (${task.timeframe}) [${task.priority}]`);
+                const attempt = (task.attempts || 0) + 1;
                 await this.service.fetchHistory(task.symbol, task.timeframe, task.options || { limit: 2000 });
 
                 this.updateState({
@@ -307,17 +334,40 @@ export class SyncManager {
                 // Notify granular completion listeners
                 this.completeListeners.forEach(listener => listener(task.symbol, task.timeframe));
 
-                // Throttle between tasks
+                // Throttle between SUCCESSFUL tasks
                 if (this.queue.length > 0) {
                     await new Promise(resolve => setTimeout(resolve, this.throttleMs));
                 }
 
             } catch (error) {
-                console.error(`SyncManager: Error syncing ${task.symbol} (${task.timeframe}):`, error);
-                this.updateState({
-                    error: error instanceof Error ? error.message : 'Unknown error'
-                });
-                // Don't stop on error, continue with next task
+                const attempts = (task.attempts || 0) + 1;
+                const backoff = Math.min(MAX_BACKOFF, INITIAL_BACKOFF * Math.pow(2, attempts - 1));
+                const nextAttemptTime = Date.now() + backoff;
+
+                if (attempts < MAX_RETRIES) {
+                    const retryTask: SyncTask = {
+                        ...task,
+                        attempts,
+                        nextAttemptTime
+                    };
+
+                    this.queue.push(retryTask);
+
+                    this.updateState({
+                        error: `Retry ${attempts}/${MAX_RETRIES}: ${error instanceof Error ? error.message : 'Unknown'}`,
+                        activeTask: null,
+                        queueLength: this.queue.length
+                    });
+                } else {
+                    // Max retries hit
+                    this.updateState({
+                        error: error instanceof Error ? error.message : 'Unknown error (Max retries hit)',
+                        activeTask: null
+                    });
+                }
+
+                // Continue loop to see if other tasks are ready
+                continue;
             }
         }
 
@@ -325,10 +375,8 @@ export class SyncManager {
         this.updateState({
             status: 'idle',
             activeTask: null,
-            queueLength: 0
+            queueLength: this.queue.length
         });
-
-        console.log('SyncManager: Queue empty, idle.');
     }
 }
 
