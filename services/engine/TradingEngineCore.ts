@@ -211,11 +211,19 @@ export class TradingEngineCore {
         symbol: string,
         timeframe: Timeframe,
         prevLastTime: number,
-        prevLength: number
+        prevLength: number,
+        forceUpdate: boolean = false
     ): { type: 'SET' | 'UPDATE' | 'NONE', data?: any } {
         const currentLength = this.marketEngine.getDataLength(symbol, timeframe);
 
-        // If empty, nothing to do (or maybe clear?)
+        // If forceUpdate is true, we ALWAYS return SET, even if empty.
+        // This fixes the case where we switch to a timeframe with no data.
+        if (forceUpdate) {
+            const candles = this.marketEngine.getVisibleHistory(symbol, timeframe, this.timeEngine.getTime());
+            return { type: 'SET', data: candles };
+        }
+
+        // If empty and not forced, nothing to do
         if (currentLength === 0) return { type: 'NONE' };
 
         // If major mismatch in length (e.g. data loaded, or switch symbol/tf which usually resets length refs to 0 externally first)
@@ -223,7 +231,11 @@ export class TradingEngineCore {
         const candles = this.marketEngine.getVisibleHistory(symbol, timeframe, this.timeEngine.getTime());
         const lastCandle = candles[candles.length - 1];
 
-        if (!lastCandle) return { type: 'NONE' };
+        if (!lastCandle) {
+            // Should have been caught by currentLength check, but safety first.
+            // If we have length but no last candle? integrity issue, or just return NONE.
+            return { type: 'NONE' };
+        }
 
         const isBackwardsJump = lastCandle.time < prevLastTime;
         const isMajorChange = Math.abs(candles.length - prevLength) > 1;

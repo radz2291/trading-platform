@@ -181,7 +181,14 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
 
     // Unified Passive View Logic (Live & Replay)
     // The Core determines the instruction based on our last known state (refs)
-    const instruction = core.getChartInstruction(symbol, timeframe, prevLastTimeRef.current, prevDataLengthRef.current);
+    // FIX: If major change (symbol/TF), we use forceUpdate=true to ensure SET helps even if empty
+    const instruction = core.getChartInstruction(
+      symbol,
+      timeframe,
+      prevLastTimeRef.current,
+      prevDataLengthRef.current,
+      isMajorChange // forceUpdate
+    );
 
     if (instruction.type === 'SET' && instruction.data) {
       candlestickSeriesRef.current.setData(instruction.data);
