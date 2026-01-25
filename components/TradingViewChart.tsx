@@ -7,6 +7,7 @@ import { useEngine } from '../context/EngineContext';
 import { useUI } from '../context/UIContext';
 import { ChartOverlay } from './ChartOverlay';
 import { useChartBehavior } from '../hooks/useChartBehavior';
+import { ChartViewState } from '../services/engine/TradingEngineCore';
 
 interface TradingViewChartProps {
   symbol: string;
@@ -22,8 +23,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
   const chartRef = useRef<IChartApi | null>(null);
   const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   // indicatorSeriesRef removed
-  const savedRangeRef = useRef<{ from: number, to: number } | null>(null);
-  const savedCountRef = useRef<{ visibleCount: number, anchorTime: number } | null>(null);
+  // savedRangeRef and savedCountRef removed for Passive View
 
   // Tracking refs for optimized rendering
   const prevSymbolRef = useRef<string>(symbol);
@@ -159,35 +159,29 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     const canMaintainRange = uiState.chartSettings.timeframeStrategy === 'maintain-range' && !uiState.followMode;
     const canMaintainCount = uiState.chartSettings.timeframeStrategy === 'maintain-count' && !uiState.followMode;
 
-    if (isMajorChange) {
-      if (chartRef.current) {
-        const timeScale = chartRef.current.timeScale();
-        if (canMaintainRange) {
-          const range = timeScale.getVisibleRange();
-          if (range) savedRangeRef.current = range as { from: number, to: number };
-        } else if (canMaintainCount) {
-          const logicalRange = timeScale.getVisibleLogicalRange();
-          const timeRange = timeScale.getVisibleRange();
-          if (logicalRange && timeRange) {
-            const visibleCount = logicalRange.to - logicalRange.from;
-            let anchorTime = timeRange.to as number;
-            if (uiState.chartSettings.anchorPoint === 'center') anchorTime = ((timeRange.from as number) + (timeRange.to as number)) / 2;
-            else if (uiState.chartSettings.anchorPoint === 'left') anchorTime = timeRange.from as number;
-            savedCountRef.current = { visibleCount, anchorTime };
-          }
-        }
-      }
-    }
-
     // Unified Passive View Logic (Live & Replay)
     // The Core determines the instruction based on our last known state (refs)
     // FIX: If major change (symbol/TF), we use forceUpdate=true to ensure SET helps even if empty
+    // Prepare ViewState for Core
+    let viewState: ChartViewState | undefined = undefined;
+    if (chartRef.current) {
+      const timeScale = chartRef.current.timeScale();
+      const tr = timeScale.getVisibleRange();
+      const lr = timeScale.getVisibleLogicalRange();
+      viewState = {
+        timeRange: tr ? { from: tr.from as number, to: tr.to as number } : null,
+        logicalRange: lr ? { from: lr.from, to: lr.to } : null
+      };
+    }
+
     const instruction = core.getChartInstruction(
       symbol,
       timeframe,
       prevLastTimeRef.current,
       prevDataLengthRef.current,
-      isMajorChange // forceUpdate
+      isMajorChange, // forceUpdate
+      viewState,
+      uiState.chartSettings
     );
 
     if (instruction.type === 'SET' && instruction.data) {
@@ -202,44 +196,12 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
       prevDataLengthRef.current = core.getDataLength(symbol, timeframe);
     }
 
-    // Restore Position Logic (Using Core Search)
-    if (isMajorChange && !uiState.followMode) {
-      requestAnimationFrame(() => {
-        if (!chartRef.current) return;
-        const timeScale = chartRef.current.timeScale();
-
-        if (savedRangeRef.current && canMaintainRange) {
-          timeScale.setVisibleRange(savedRangeRef.current as any);
-          savedRangeRef.current = null;
-        } else if (savedCountRef.current && canMaintainCount) {
-          const { visibleCount, anchorTime } = savedCountRef.current;
-          // Use Core Binary Search instead of array.findIndex
-          let newAnchorIdx = core.getDataIndex(symbol, timeframe, anchorTime);
-
-          // If exact not found, we might get -1. Logic handling?
-          // getDataIndex currently returns -1 if not exact. 
-          // We need a "closest" or we assume exact for now.
-          // If -1, jump to end.
-          const totalLen = core.getDataLength(symbol, timeframe);
-          if (newAnchorIdx === -1) newAnchorIdx = totalLen - 1;
-
-          let newFrom, newTo;
-          if (uiState.chartSettings.anchorPoint === 'center') {
-            newFrom = newAnchorIdx - (visibleCount / 2);
-            newTo = newAnchorIdx + (visibleCount / 2);
-          } else if (uiState.chartSettings.anchorPoint === 'left') {
-            newFrom = newAnchorIdx;
-            newTo = newAnchorIdx + visibleCount;
-          } else {
-            newTo = newAnchorIdx;
-            newFrom = newAnchorIdx - visibleCount;
-          }
-
-          timeScale.setVisibleLogicalRange({ from: newFrom, to: newTo });
-          savedCountRef.current = null;
-        }
-      });
+    // Apply Viewport Instruction
+    if (instruction.viewport && chartRef.current) {
+      chartRef.current.timeScale().setVisibleLogicalRange(instruction.viewport);
     }
+
+    // Restore Position Logic REMOVED - Handled by instruction.viewport above
 
     // Update tracking refs
     prevSymbolRef.current = symbol;

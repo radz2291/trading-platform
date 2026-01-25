@@ -6,6 +6,9 @@ import { OrderEngine } from '../../../services/engine/OrderEngine';
 import { PortfolioEngine } from '../../../services/engine/PortfolioEngine';
 import { Timeframe, Candle } from '../../../types';
 
+import { ChartSettings } from '../../../services/SettingsService';
+import { DEFAULT_CHART_SETTINGS } from '../../../config/defaults';
+
 // Mock dependencies
 vi.mock('../../../services/engine/MarketEngine');
 vi.mock('../../../services/engine/OrderEngine');
@@ -23,6 +26,7 @@ describe('TradingEngineCore Chart Instructions', () => {
             getAllData: vi.fn(),
             // add other required methods if constructor calls them
             setMasterSymbol: vi.fn(),
+            getDataIndex: vi.fn(), // Needed for viewport logic
         };
 
         const mockOrderEngine: any = {};
@@ -110,5 +114,62 @@ describe('TradingEngineCore Chart Instructions', () => {
         const instruction = core.getChartInstruction('BTC', '1h', prevLastTime, prevLength);
 
         expect(instruction.type).toBe('SET');
+    });
+    it('should calculate VIEWPORT when maintain-count is active (Anchor: Right)', () => {
+        const prevLength = 0;
+        const prevLastTime = 0;
+
+        const settings: ChartSettings = {
+            ...DEFAULT_CHART_SETTINGS,
+            timeframeStrategy: 'maintain-count',
+            anchorPoint: 'right'
+        };
+
+        // Pass valid viewState with logicalRange (width 10) and timeRange (to find anchor)
+        const viewState = {
+            logicalRange: { from: 50, to: 60 },
+            timeRange: { from: 500, to: 1000 }
+        };
+
+        mockMarketEngine.getDataLength.mockReturnValue(100);
+        mockMarketEngine.getVisibleHistory.mockReturnValue(new Array(100).fill({ time: 100 }));
+        mockMarketEngine.getDataIndex.mockReturnValue(99);
+
+        // @ts-ignore
+        const instruction = core.getChartInstruction('BTC', '1h', prevLastTime, prevLength, false, viewState, settings);
+
+        expect(instruction.type).toBe('SET');
+        expect(instruction.viewport).toBeDefined();
+        // to = 99, from = 99 - 10 = 89
+        expect(instruction.viewport).toEqual({ from: 89, to: 99 });
+    });
+
+    it('should calculate VIEWPORT when maintain-range is active', () => {
+        const prevLength = 0;
+        const prevLastTime = 0;
+        const settings: ChartSettings = {
+            ...DEFAULT_CHART_SETTINGS,
+            timeframeStrategy: 'maintain-range',
+            anchorPoint: 'right'
+        };
+
+        const viewState = {
+            timeRange: { from: 500, to: 1000 },
+            logicalRange: { from: 50, to: 100 } // Width doesn't matter for maintain-range
+        };
+
+        mockMarketEngine.getDataLength.mockReturnValue(100);
+        mockMarketEngine.getVisibleHistory.mockReturnValue(new Array(100).fill({ time: 100 }));
+
+        mockMarketEngine.getDataIndex.mockImplementation((s: any, tf: any, time: number) => {
+            if (time === 500) return 50;
+            if (time === 1000) return 100;
+            return -1;
+        });
+
+        // @ts-ignore
+        const instruction = core.getChartInstruction('BTC', '1h', prevLastTime, prevLength, false, viewState, settings);
+
+        expect(instruction.viewport).toEqual({ from: 50, to: 100 });
     });
 });

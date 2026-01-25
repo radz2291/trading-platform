@@ -6,6 +6,7 @@ import { PortfolioEngine, PortfolioState } from './PortfolioEngine';
 import { DataInventoryEngine, DataInventoryState } from './DataInventoryEngine';
 import { Candle, Trade, TradeStatus, Timeframe } from '../../types';
 import { db } from '../DatabaseService';
+import { ChartSettings } from '../SettingsService';
 
 export interface EngineState {
     currentTime: number;
@@ -13,6 +14,11 @@ export interface EngineState {
     portfolio: PortfolioState;
     watchlist: string[];
     dataInventory: DataInventoryState;
+}
+
+export interface ChartViewState {
+    timeRange: { from: number, to: number } | null;
+    logicalRange: { from: number, to: number } | null;
 }
 
 export class TradingEngineCore {
@@ -212,45 +218,87 @@ export class TradingEngineCore {
         timeframe: Timeframe,
         prevLastTime: number,
         prevLength: number,
-        forceUpdate: boolean = false
-    ): { type: 'SET' | 'UPDATE' | 'NONE', data?: any } {
+        forceUpdate: boolean = false,
+        viewState?: ChartViewState,
+        settings?: ChartSettings
+    ): { type: 'SET' | 'UPDATE' | 'NONE', data?: any, viewport?: { from: number, to: number } } {
         const currentLength = this.marketEngine.getDataLength(symbol, timeframe);
 
-        // If forceUpdate is true, we ALWAYS return SET, even if empty.
-        // This fixes the case where we switch to a timeframe with no data.
         if (forceUpdate) {
             const candles = this.marketEngine.getVisibleHistory(symbol, timeframe, this.timeEngine.getTime());
             return { type: 'SET', data: candles };
         }
 
-        // If empty and not forced, nothing to do
         if (currentLength === 0) return { type: 'NONE' };
 
-        // If major mismatch in length (e.g. data loaded, or switch symbol/tf which usually resets length refs to 0 externally first)
-        // OR if jump backwards detected (reset) -> SET
         const candles = this.marketEngine.getVisibleHistory(symbol, timeframe, this.timeEngine.getTime());
         const lastCandle = candles[candles.length - 1];
 
-        if (!lastCandle) {
-            // Should have been caught by currentLength check, but safety first.
-            // If we have length but no last candle? integrity issue, or just return NONE.
-            return { type: 'NONE' };
-        }
+        if (!lastCandle) return { type: 'NONE' };
 
         const isBackwardsJump = lastCandle.time < prevLastTime;
         const isMajorChange = Math.abs(candles.length - prevLength) > 1;
 
         if (isBackwardsJump || isMajorChange) {
-            return { type: 'SET', data: candles };
+            let viewport: { from: number, to: number } | undefined;
+
+            if (settings && viewState) {
+                const { fromIdx, toIdx } = this.calculateViewport(settings, viewState, candles, lastCandle.time, symbol, timeframe);
+                viewport = { from: fromIdx, to: toIdx };
+            }
+
+            return { type: 'SET', data: candles, viewport };
         }
 
-        // Intra-bar update or New Candle (Incremental)
-        // Check if we have a valid update
         if (lastCandle.time >= prevLastTime) {
             return { type: 'UPDATE', data: lastCandle };
         }
 
         return { type: 'NONE' };
+    }
+
+    private calculateViewport(
+        settings: ChartSettings,
+        viewState: ChartViewState,
+        candles: Candle[],
+        lastTime: number,
+        symbol: string,
+        timeframe: Timeframe
+    ): { fromIdx: number, toIdx: number } {
+        let fromIdx = 0;
+        let toIdx = candles.length - 1;
+
+        if (settings.timeframeStrategy === 'maintain-range' && viewState.timeRange) {
+            const f = this.marketEngine.getDataIndex(symbol, timeframe, viewState.timeRange.from);
+            const t = this.marketEngine.getDataIndex(symbol, timeframe, viewState.timeRange.to);
+            if (f !== -1 && t !== -1) {
+                fromIdx = f;
+                toIdx = t;
+            }
+        } else if (settings.timeframeStrategy === 'maintain-count' && viewState.logicalRange && viewState.timeRange) {
+            const width = viewState.logicalRange.to - viewState.logicalRange.from;
+            let anchorTime = lastTime;
+
+            if (settings.anchorPoint === 'center') anchorTime = (viewState.timeRange.from + viewState.timeRange.to) / 2;
+            else if (settings.anchorPoint === 'left') anchorTime = viewState.timeRange.from;
+            else if (settings.anchorPoint === 'right') anchorTime = viewState.timeRange.to;
+
+            const anchorIdx = this.marketEngine.getDataIndex(symbol, timeframe, anchorTime);
+            if (anchorIdx !== -1) {
+                const count = Math.max(10, width);
+                if (settings.anchorPoint === 'right') {
+                    toIdx = anchorIdx;
+                    fromIdx = anchorIdx - count;
+                } else if (settings.anchorPoint === 'left') {
+                    fromIdx = anchorIdx;
+                    toIdx = anchorIdx + count;
+                } else {
+                    fromIdx = anchorIdx - Math.floor(count / 2);
+                    toIdx = anchorIdx + Math.ceil(count / 2);
+                }
+            }
+        }
+        return { fromIdx, toIdx };
     }
 
     getState(): EngineState {
