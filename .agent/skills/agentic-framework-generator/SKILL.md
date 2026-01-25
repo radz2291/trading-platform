@@ -159,7 +159,7 @@ description: Use when the user wants to generate production-ready intelligent ag
 ◦ **Complete Framework Document Assembly**: Generate production-ready agent
    - Identity-first structure with "Who You Are" leading
    - Custom cognitive network architecture with proper symbols (◯◦◊→▼)
-   - Module registry system adapted to specific thinking patterns
+   - Clickable Module Registry: Use explicit relative markdown links (e.g., `[Module](modules/file.md)`) for all supplementary knowledge to ensure AI discoverability
    - Progressive disclosure intelligence implementation
    - Self-optimization capability integration
 
@@ -274,6 +274,11 @@ For Each Cognitive Pattern, Determine:
 
 Universal Module Activation Logic:
 Pattern Query → Check Pattern Requirements → Activate Supporting Modules → Integrate Knowledge → Generate Response
+
+**Discovery Optimization Protocol**:
+- **Explicit Linking**: All supplementary files MUST be linked via relative paths in the primary `SKILL.md`.
+- **Navigable Maps**: Treat the "Knowledge Modules" section as a clickable map for the agent to follow.
+- **Resource Bundling**: Ensure modules are stored in a `modules/` or `scripts/` directory within the skill folder.
 ```
 
 **Module Type Flexibility**:

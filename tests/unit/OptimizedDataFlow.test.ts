@@ -2,14 +2,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TradingEngineCore } from '../../services/engine/TradingEngineCore';
 import { MarketEngine } from '../../services/engine/MarketEngine';
+import { TimeEngine } from '../../services/engine/TimeEngine';
 import { Candle } from '../../types';
 
 // Mock DB
-vi.mock('../../services/DatabaseService', () => ({
-    db: {
-        getCandles: vi.fn().mockResolvedValue([])
-    }
-}));
+const mockDb = {
+    getCandles: vi.fn().mockResolvedValue([])
+};
 
 describe('Optimized Data Flow (Severing Triple State)', () => {
     let core: TradingEngineCore;
@@ -23,13 +22,22 @@ describe('Optimized Data Flow (Severing Triple State)', () => {
     }));
 
     beforeEach(() => {
-        // @ts-ignore - Mocking/Simple params for test
         core = new TradingEngineCore(
             new MarketEngine(),
-            new (class MockOrderEngine { }) as any,
+            new (class MockOrderEngine {
+                processPriceUpdate() { return []; }
+                checkExits() { return false; }
+            }) as any,
             new (class MockPortfolioEngine {
                 getState() { return { positions: [], balance: 10000, equity: 10000 }; }
-            }) as any
+
+                updatePrice() { }
+            }) as any,
+            { getState: vi.fn() } as any,
+            {} as any,
+            new TimeEngine(),
+            mockDb as any,
+            { getState: () => ({ status: 'idle' }) } as any
         );
         // Manually inject data to skip DB call complexity for this logic test
         core.loadData(symbol, tf, mockData);

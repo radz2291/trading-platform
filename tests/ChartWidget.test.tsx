@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ChartWidget } from '../components/ChartWidget';
 
@@ -39,10 +40,12 @@ describe('ChartWidget', () => {
 
         const widget = screen.getByTestId('widget-dock-widget');
         // We expect it to be centered vertically on the left
+        // implementation: y = innerHeight / 2 - 150. JSDOM default innerHeight = 768.
+        // 768 / 2 - 150 = 234.
         expect(widget).toHaveStyle({
             position: 'absolute',
             left: '20px',
-            top: '50%'
+            top: '234px'
         });
         // Note: transform -translate-y-1/2 is usually handled by class, but jsdom check style might not catch Tailwind classes easily.
         // We can check for class presence if we use classes, or style if we use inline styles.

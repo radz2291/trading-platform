@@ -4,16 +4,19 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ReplayTimingMenu } from '../components/ReplayTimingMenu';
 import { ReplayProvider } from '../context/ReplayContext';
 import { DataProvider } from '../context/DataContext';
+import { EngineProvider } from '../context/EngineContext';
 
 // Mock ReplayContext or just wrap with actual providers
 describe('ReplayTimingMenu', () => {
     it('should show menu options when clicked', async () => {
         render(
-            <DataProvider>
-                <ReplayProvider>
-                    <ReplayTimingMenu />
-                </ReplayProvider>
-            </DataProvider>
+            <EngineProvider>
+                <DataProvider>
+                    <ReplayProvider>
+                        <ReplayTimingMenu />
+                    </ReplayProvider>
+                </DataProvider>
+            </EngineProvider>
         );
 
         const trigger = screen.getByText(/Random bar/i);

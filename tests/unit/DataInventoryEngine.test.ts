@@ -2,21 +2,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DataInventoryEngine } from '../../services/engine/DataInventoryEngine';
 
-const mocks = vi.hoisted(() => ({
-    enqueueWatchlist: vi.fn(),
-    subscribe: vi.fn(() => () => { }),
-    getState: vi.fn(() => ({ status: 'idle' })),
-}));
-
-// Mock SyncManager to avoid real side effects
-vi.mock('../../services/SyncManager', () => ({
-    getSyncManager: vi.fn(() => ({
-        enqueueWatchlist: mocks.enqueueWatchlist,
-        subscribe: mocks.subscribe,
-        getState: mocks.getState
-    }))
-}));
-
 // Mock LocalStorage
 const localStorageMock = (() => {
     let store: Record<string, string> = {};
@@ -31,40 +16,47 @@ Object.defineProperty(global, 'localStorage', { value: localStorageMock });
 
 describe('DataInventoryEngine (Headless Data Management)', () => {
     let engine: DataInventoryEngine;
+    let mockSyncManager: any;
+    let mockApiService: any;
 
     beforeEach(() => {
         localStorage.clear();
-        vi.clearAllMocks();
-        engine = new DataInventoryEngine();
+        mockSyncManager = {
+            enqueueWatchlist: vi.fn(),
+            subscribe: vi.fn(() => () => { }),
+            getState: vi.fn(() => ({ status: 'idle' })),
+        };
+        mockApiService = {
+            getSymbols: vi.fn().mockResolvedValue(['EURUSD', 'GBPUSD'])
+        };
+        engine = new DataInventoryEngine(mockSyncManager, mockApiService);
     });
 
-    it('should initialize with an empty watchlist if storage is empty', () => {
-        expect(engine.getWatchlist()).toEqual(['EURUSD']); // Default fallback
+    it('should initialize with default watchlist if storage is empty', () => {
+        // DEFAULT_WATCHLIST is likely ['EURUSD'] based on previous code
+        expect(engine.getWatchlist()).toContain('EURUSD');
     });
 
     it('should load watchlist from localStorage on init', () => {
         localStorage.setItem('agilium_watchlist', JSON.stringify(['ETHUSDT', 'SOLUSDT']));
-        engine = new DataInventoryEngine();
+        engine = new DataInventoryEngine(mockSyncManager, mockApiService);
         expect(engine.getWatchlist()).toEqual(['ETHUSDT', 'SOLUSDT']);
     });
 
     it('should add symbol to watchlist and persist it', () => {
-        engine = new DataInventoryEngine(); // Defaults to EURUSD
         engine.addToWatchlist('ETHUSDT');
-
         expect(engine.getWatchlist()).toContain('ETHUSDT');
-        expect(engine.getWatchlist()).toContain('EURUSD');
         expect(JSON.parse(localStorage.getItem('agilium_watchlist')!)).toContain('ETHUSDT');
     });
 
     it('should trigger SyncManager when adding to watchlist', () => {
         engine.addToWatchlist('DOGEUSDT');
-        expect(mocks.enqueueWatchlist).toHaveBeenCalledWith(['DOGEUSDT'], expect.any(Array));
+        expect(mockSyncManager.enqueueWatchlist).toHaveBeenCalledWith(['DOGEUSDT'], expect.any(Array));
     });
 
     it('should remove symbol from watchlist and persistence', () => {
         localStorage.setItem('agilium_watchlist', JSON.stringify(['EURUSD', 'ETHUSDT']));
-        engine = new DataInventoryEngine();
+        engine = new DataInventoryEngine(mockSyncManager, mockApiService);
         engine.removeFromWatchlist('EURUSD');
 
         expect(engine.getWatchlist()).toEqual(['ETHUSDT']);

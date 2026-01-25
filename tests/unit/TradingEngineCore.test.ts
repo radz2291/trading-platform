@@ -1,9 +1,10 @@
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TradingEngineCore } from '../../services/engine/TradingEngineCore';
 import { MarketEngine } from '../../services/engine/MarketEngine';
 import { OrderEngine, Side, OrderType } from '../../services/engine/OrderEngine';
 import { PortfolioEngine } from '../../services/engine/PortfolioEngine';
+import { TimeEngine } from '../../services/engine/TimeEngine';
 import { Candle } from '../../types';
 import fs from 'fs';
 
@@ -16,12 +17,27 @@ const log = (msg: string) => fs.appendFileSync('debug_test.log', msg + '\n');
 describe('TradingEngineCore Integration DEBUG', () => {
     let engine: TradingEngineCore;
 
+
     beforeEach(() => {
         if (fs.existsSync('debug_test.log')) fs.unlinkSync('debug_test.log');
+        const marketEngine = new MarketEngine();
+        const orderEngine = new OrderEngine();
+        const portfolioEngine = new PortfolioEngine(10000);
+        const dataInventoryEngine = { getState: vi.fn() } as any;
+        const syncManager = { getState: vi.fn() } as any;
+        const maintenanceEngine = {} as any;
+        const timeEngine = new TimeEngine();
+        const db = { getCandles: vi.fn().mockResolvedValue([]) } as any;
+
         engine = new TradingEngineCore(
-            new MarketEngine(),
-            new OrderEngine(),
-            new PortfolioEngine(10000)
+            marketEngine,
+            orderEngine,
+            portfolioEngine,
+            dataInventoryEngine,
+            maintenanceEngine,
+            timeEngine,
+            db,
+            syncManager
         );
         engine.loadData('BTC', '1m', [c(1000, 50000), c(1001, 51000), c(1002, 49000)]);
         engine.setMasterSymbol('BTC');
@@ -57,11 +73,18 @@ describe('TradingEngineCore Integration DEBUG', () => {
         expect(state.portfolio.positions.length).toBe(0);
     });
 
+
     it('should fill a limit order on a sub-tick within a larger timeframe window', () => {
+
         engine = new TradingEngineCore(
             new MarketEngine(),
             new OrderEngine(),
-            new PortfolioEngine(10000)
+            new PortfolioEngine(10000),
+            { getState: vi.fn().mockReturnValue({ watchlist: [], availableAssets: [] }) } as any,
+            {} as any,
+            new TimeEngine(),
+            { getCandles: vi.fn().mockResolvedValue([]) } as any,
+            { getState: vi.fn().mockReturnValue({ status: 'idle' }) } as any
         );
         const tBase = 1700006400; // Aligned
         const c15: Candle = { time: tBase, open: 100, high: 110, low: 90, close: 105 };

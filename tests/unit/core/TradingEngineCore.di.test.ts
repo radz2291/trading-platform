@@ -1,52 +1,43 @@
-import { vi, describe, it, expect, beforeEach, Mocked } from 'vitest';
-import { TradingEngineCore } from '../../../services/engine/TradingEngineCore';
-import { MarketEngine } from '../../../services/engine/MarketEngine';
-import { OrderEngine } from '../../../services/engine/OrderEngine';
-import { PortfolioEngine } from '../../../services/engine/PortfolioEngine';
-import { DataInventoryEngine } from '../../../services/engine/DataInventoryEngine';
-import { TimeEngine } from '../../../services/engine/TimeEngine';
 
-// Mock the sub-engines
-vi.mock('../../../services/engine/MarketEngine');
-vi.mock('../../../services/engine/OrderEngine');
-vi.mock('../../../services/engine/PortfolioEngine');
-vi.mock('../../../services/engine/DataInventoryEngine');
-vi.mock('../../../services/engine/TimeEngine');
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { TradingEngineCore } from '../../../services/engine/TradingEngineCore';
 
 describe('TradingEngineCore Dependency Injection', () => {
-    let mockMarketEngine: Mocked<MarketEngine>;
-    let mockOrderEngine: Mocked<OrderEngine>;
-    let mockPortfolioEngine: Mocked<PortfolioEngine>;
-    let mockDataInventoryEngine: Mocked<DataInventoryEngine>;
-    let mockTimeEngine: Mocked<TimeEngine>;
+    let mockMarketEngine: any;
+    let mockOrderEngine: any;
+    let mockPortfolioEngine: any;
+    let mockDataInventoryEngine: any;
+    let mockMaintenanceEngine: any;
+    let mockTimeEngine: any;
+    let mockDb: any;
+    let mockSyncManager: any;
 
     beforeEach(() => {
-        mockMarketEngine = new MarketEngine() as Mocked<MarketEngine>;
-        mockOrderEngine = new OrderEngine() as Mocked<OrderEngine>;
-        mockPortfolioEngine = new PortfolioEngine(10000) as Mocked<PortfolioEngine>;
-        mockDataInventoryEngine = new DataInventoryEngine() as Mocked<DataInventoryEngine>;
-        mockTimeEngine = new TimeEngine() as Mocked<TimeEngine>;
+        mockMarketEngine = { loadData: vi.fn(), setMasterSymbol: vi.fn() };
+        mockOrderEngine = { processPriceUpdate: vi.fn().mockReturnValue([]), checkExits: vi.fn() };
+        mockPortfolioEngine = { getState: vi.fn().mockReturnValue({ positions: [] }), updatePrice: vi.fn() };
+        mockDataInventoryEngine = { getState: vi.fn() };
+        mockMaintenanceEngine = {};
+        mockTimeEngine = { onTick: vi.fn(), getTime: vi.fn().mockReturnValue(0), getIsPlaying: vi.fn() };
+        mockDb = { getCandles: vi.fn().mockResolvedValue([]) };
+        mockSyncManager = { getState: vi.fn() };
     });
 
-    it('should accept dependencies in constructor', () => {
-        // @ts-ignore - Intentionally ignoring the type error because we are TDDing the constructor change
-        // Ideally we would want this to be valid TS, but since we haven't changed the class yet, TS will complain.
-        // We will assert that the properties are correctly set.
-
-        // This is the API we WANT:
+    it('should accept dependencies in constructor and correctly assign them', () => {
         const core = new TradingEngineCore(
             mockMarketEngine,
             mockOrderEngine,
             mockPortfolioEngine,
             mockDataInventoryEngine,
-            mockTimeEngine
+            mockMaintenanceEngine,
+            mockTimeEngine,
+            mockDb,
+            mockSyncManager
         );
 
         expect(core).toBeInstanceOf(TradingEngineCore);
-        // We expect these private/public properties to be what we passed in
-        // Validating by checking if methods call the mock
 
-        // Example interaction
+        // Example interaction to verify assignment
         core.loadData('BTC-USD', '1m', []);
         expect(mockMarketEngine.loadData).toHaveBeenCalledWith('BTC-USD', '1m', []);
     });
