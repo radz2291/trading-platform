@@ -7,10 +7,6 @@ import { loadChartSettings, saveChartSettings, ChartSettings } from '../services
 // =============================================================================
 
 interface UIState {
-    isReplayMode: boolean;
-    replayIndex: number;
-    replaySpeed: number;
-    isPlaying: boolean;
     activeIndicators: IndicatorType[];
     activeDrawingTool: DrawingTool;
     followMode: boolean;
@@ -23,12 +19,8 @@ interface UIState {
 
 interface UIContextType {
     state: UIState;
-    toggleReplay: () => void;
     toggleIndicator: (id: IndicatorType) => void;
-    setPlayPause: (isPlaying: boolean) => void;
-    stepReplay: () => void;
     setDrawingTool: (tool: DrawingTool) => void;
-    setReplayIndex: (index: number) => void;
     setFollowMode: (follow: boolean) => void;
     updateChartSettings: (settings: Partial<UIState['chartSettings']>) => void;
 }
@@ -43,29 +35,12 @@ const UIContext = createContext<UIContextType | undefined>(undefined);
 // Provider
 // =============================================================================
 
-import { useData } from './DataContext';
-import { useEngine } from './EngineContext';
-
-// ...
-
 export const UIProvider: React.FC<{ children: ReactNode }> = ({
     children
 }) => {
-    const { state: dataState } = useData();
-    const { core } = useEngine();
-
-    // Helper to get length dynamically without triggering re-renders on every tick
-    const getHistoryLength = useCallback(() => {
-        return core.getDataLength(dataState.currentSymbol, dataState.currentTimeframe);
-    }, [core, dataState.currentSymbol, dataState.currentTimeframe]);
-
     const [state, setState] = useState<UIState>(() => {
         const persistedChartSettings = loadChartSettings();
         return {
-            isReplayMode: false,
-            replayIndex: 0,
-            replaySpeed: 1,
-            isPlaying: false,
             activeIndicators: [],
             activeDrawingTool: 'cursor',
             followMode: true,
@@ -73,7 +48,6 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         };
     });
 
-    const timerRef = React.useRef<NodeJS.Timeout | null>(null);
     const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     // Persist chart settings on change (debounced)
@@ -87,16 +61,6 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         };
     }, [state.chartSettings]);
 
-    const toggleReplay = useCallback(() => {
-        const len = getHistoryLength();
-        setState(prev => ({
-            ...prev,
-            isReplayMode: !prev.isReplayMode,
-            isPlaying: false,
-            replayIndex: prev.isReplayMode ? 0 : Math.max(0, len - 100)
-        }));
-    }, [getHistoryLength]);
-
     const toggleIndicator = useCallback((id: IndicatorType) => {
         setState(prev => ({
             ...prev,
@@ -106,26 +70,8 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         }));
     }, []);
 
-    const setPlayPause = useCallback((isPlaying: boolean) => {
-        setState(prev => ({ ...prev, isPlaying }));
-    }, []);
-
-    const stepReplay = useCallback(() => {
-        const len = getHistoryLength();
-        setState(prev => {
-            if (prev.replayIndex < len) {
-                return { ...prev, replayIndex: prev.replayIndex + 1 };
-            }
-            return { ...prev, isPlaying: false };
-        });
-    }, [getHistoryLength]);
-
     const setDrawingTool = useCallback((activeDrawingTool: DrawingTool) => {
         setState(prev => ({ ...prev, activeDrawingTool }));
-    }, []);
-
-    const setReplayIndex = useCallback((index: number) => {
-        setState(prev => ({ ...prev, replayIndex: index }));
     }, []);
 
     const setFollowMode = useCallback((followMode: boolean) => {
@@ -139,30 +85,13 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         }));
     }, []);
 
-    // Playback Effect
-    React.useEffect(() => {
-        if (state.isPlaying && state.isReplayMode) {
-            const interval = 1000 / state.replaySpeed;
-            timerRef.current = setInterval(() => {
-                stepReplay();
-            }, interval);
-        } else {
-            if (timerRef.current) clearInterval(timerRef.current);
-        }
-        return () => { if (timerRef.current) clearInterval(timerRef.current); };
-    }, [state.isPlaying, state.isReplayMode, state.replaySpeed, stepReplay]);
-
     const value = React.useMemo(() => ({
         state,
-        toggleReplay,
         toggleIndicator,
-        setPlayPause,
-        stepReplay,
         setDrawingTool,
-        setReplayIndex,
         setFollowMode,
         updateChartSettings,
-    }), [state, toggleReplay, toggleIndicator, setPlayPause, stepReplay, setDrawingTool, setReplayIndex, setFollowMode, updateChartSettings]);
+    }), [state, toggleIndicator, setDrawingTool, setFollowMode, updateChartSettings]);
 
     return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 };
