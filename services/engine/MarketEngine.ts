@@ -7,14 +7,38 @@ export type { EnginePrice } from '../../types';
 export class MarketEngine {
     private data: Map<string, Map<Timeframe, Candle[]>> = new Map();
     private masterSymbol: string | null = null;
+    private readonly MAX_CACHE_SIZE = 10000;
 
     loadData(symbol: string, timeframe: Timeframe, candles: Candle[]) {
         if (!this.data.has(symbol)) {
             this.data.set(symbol, new Map());
         }
-        // Ensure sorted by time
-        const sorted = [...candles].sort((a, b) => a.time - b.time);
-        this.data.get(symbol)!.set(timeframe, sorted);
+
+        const tfMap = this.data.get(symbol)!;
+        const currentCandles = tfMap.get(timeframe) || [];
+
+        // Merge strategies:
+        // 1. Combine arrays
+        // 2. Sort by time
+        // 3. Deduplicate (using map by time)
+        // 4. Slice to MAX_CACHE_SIZE
+
+        const combined = [...currentCandles, ...candles];
+
+        // Deduplicate using Map (Last write wins for same timestamp)
+        const dedupMap = new Map<number, Candle>();
+        // Pre-sort is not strictly required for Dedup but good for stability if we cared about insertion order
+        // We will sort *after* dedup to ensure the final array is time-ordered
+        for (const c of combined) {
+            dedupMap.set(c.time, c);
+        }
+
+        const uniqueSorted = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
+
+        // Apply Sliding Window: Keep only the latest MAX_CACHE_SIZE
+        const sliced = uniqueSorted.slice(-this.MAX_CACHE_SIZE);
+
+        tfMap.set(timeframe, sliced);
     }
 
     setMasterSymbol(symbol: string) {
@@ -95,7 +119,14 @@ export class MarketEngine {
         const tfMap = this.data.get(symbol);
         if (!tfMap) return [];
         const candles = tfMap.get(timeframe);
-        if (!candles) return [];
+        if (!candles || candles.length === 0) return [];
+
+        // Optimization: If the requested time is older than our oldest candle, 
+        // we don't have this history in memory. Return empty (or DB would handle it if we had fallback).
+        // Since this engine is memory-only for immediate replay/charting, return empty.
+        if (time < candles[0].time) {
+            return [];
+        }
 
         // Find index of the candle at or before 'time'
         // We want all candles UP TO this time.
