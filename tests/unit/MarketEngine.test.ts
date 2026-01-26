@@ -61,4 +61,23 @@ describe('MarketEngine Cascading Logic', () => {
         const next = engine.getNextValidTime(t0);
         expect(next).toBe(t0 + 900);
     });
+
+    it('should ignore empty higher-priority timeframes when resolving boundaries', () => {
+        const engine = new MarketEngine();
+        const c1h: Candle = { time: t0, open: 100, high: 110, low: 90, close: 105 };
+
+        // Load 1h data (populated)
+        engine.loadData(symbol, '1h', [c1h]);
+
+        // Load 1m data (empty - simulating "hydrated but empty" state)
+        engine.loadData(symbol, '1m', []);
+
+        // Should find start time from 1h, ignoring the empty 1m
+        const firstTime = engine.getFirstAvailableTime(symbol);
+        expect(firstTime).toBe(t0);
+
+        // Should find latest time from 1h
+        const lastTime = engine.getLatestAvailableTime(symbol);
+        expect(lastTime).toBe(t0);
+    });
 });

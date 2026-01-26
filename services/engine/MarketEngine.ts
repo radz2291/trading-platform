@@ -200,7 +200,8 @@ export class MarketEngine {
         // Priority: 1m -> 5m -> 15m etc.
         const priorities: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
         for (const tf of priorities) {
-            if (tfMap.has(tf)) return tf;
+            const candles = tfMap.get(tf);
+            if (candles && candles.length > 0) return tf;
         }
         return null;
     }
