@@ -33,7 +33,7 @@ export const STORAGE_KEYS = {
 // Default chart settings (matches UIContext initial state)
 export const DEFAULT_CHART_SETTINGS = {
     timeframeStrategy: 'maintain-range' as const,
-    pricePrecision: 2,
+    pricePrecision: 5,
     anchorPoint: 'center' as const,
 };
 

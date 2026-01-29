@@ -10,6 +10,7 @@ interface UIState {
     activeIndicators: IndicatorType[];
     activeDrawingTool: DrawingTool;
     followMode: boolean;
+    pickingPriceFor: string | null; // e.g., 'limitPrice', 'stopLoss', 'takeProfit'
     chartSettings: {
         timeframeStrategy: 'maintain-range' | 'maintain-count';
         pricePrecision: number;
@@ -22,6 +23,7 @@ interface UIContextType {
     toggleIndicator: (id: IndicatorType) => void;
     setDrawingTool: (tool: DrawingTool) => void;
     setFollowMode: (follow: boolean) => void;
+    setPickingPriceFor: (field: string | null) => void;
     updateChartSettings: (settings: Partial<UIState['chartSettings']>) => void;
 }
 
@@ -44,6 +46,7 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
             activeIndicators: [],
             activeDrawingTool: 'cursor',
             followMode: true,
+            pickingPriceFor: null,
             chartSettings: persistedChartSettings
         };
     });
@@ -78,6 +81,10 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         setState(prev => ({ ...prev, followMode }));
     }, []);
 
+    const setPickingPriceFor = useCallback((field: string | null) => {
+        setState(prev => ({ ...prev, pickingPriceFor: field }));
+    }, []);
+
     const updateChartSettings = useCallback((settings: Partial<UIState['chartSettings']>) => {
         setState(prev => ({
             ...prev,
@@ -90,8 +97,9 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         toggleIndicator,
         setDrawingTool,
         setFollowMode,
+        setPickingPriceFor,
         updateChartSettings,
-    }), [state, toggleIndicator, setDrawingTool, setFollowMode, updateChartSettings]);
+    }), [state, toggleIndicator, setDrawingTool, setFollowMode, setPickingPriceFor, updateChartSettings]);
 
     return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 };

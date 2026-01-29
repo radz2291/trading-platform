@@ -106,25 +106,123 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     prevLastTimeRef
   );
 
-  // Click Bar to Jump Handler
+  // Unified Click Handler (Handles Jumping & Price Picking)
   useEffect(() => {
-    if (!chartRef.current || !replayState.isSelectBarMode) return;
+    if (!chartRef.current) return;
     const chart = chartRef.current;
 
     const handleChartClick = (param: any) => {
-      if (!param.time) return;
+      if (!param.point) return;
 
-      const time = param.time as number;
-      console.log(`[Chart] One-shot jump to: ${new Date(time * 1000).toISOString()}`);
+      // Priority 1: Price Picking Mode
+      if (uiState.pickingPriceFor && candlestickSeriesRef.current) {
+        const price = candlestickSeriesRef.current.coordinateToPrice(param.point.y);
+        if (price !== null) {
+          window.dispatchEvent(new CustomEvent('chart-price-selected', { detail: { price } }));
+          return; // Exit - don't jump if picking price
+        }
+      }
 
-      seek(time, timeframe);
-      setIsSelectBarMode(false);
-      setFollowMode(false);
+      // Priority 2: Replay Jump Mode
+      if (param.time && replayState.isSelectBarMode) {
+        const time = param.time as number;
+        console.log(`[Chart] One-shot jump to: ${new Date(time * 1000).toISOString()}`);
+        seek(time, timeframe);
+        setIsSelectBarMode(false);
+        setFollowMode(false);
+      }
     };
 
     chart.subscribeClick(handleChartClick);
     return () => chart.unsubscribeClick(handleChartClick);
-  }, [replayState.isSelectBarMode, seek, timeframe, setIsSelectBarMode, setFollowMode]);
+  }, [uiState.pickingPriceFor, replayState.isSelectBarMode, seek, timeframe, setIsSelectBarMode, setFollowMode]);
+
+  // Render Order/Position Levels
+  const priceLinesRef = useRef<any[]>([]);
+  const [lastEngineUpdate, setLastEngineUpdate] = React.useState(0);
+
+  useEffect(() => {
+    const handleEngineUpdate = () => setLastEngineUpdate(prev => prev + 1);
+    const unsubscribe = core.subscribe(handleEngineUpdate);
+    return unsubscribe;
+  }, [core]);
+
+  useEffect(() => {
+    if (!candlestickSeriesRef.current) return;
+    const series = candlestickSeriesRef.current;
+
+    // Clear existing lines
+    priceLinesRef.current.forEach(line => series.removePriceLine(line));
+    priceLinesRef.current = [];
+
+    const engineState = core.getState();
+    const activePositions = engineState.portfolio.positions;
+    const pendingOrders = engineState.pendingOrders;
+
+    // Draw Positions
+    activePositions.forEach(pos => {
+      if (pos.symbol !== symbol) return;
+
+      // Entry Price
+      const entryLine = series.createPriceLine({
+        price: pos.entryPrice,
+        color: pos.type === 'BUY' ? '#2EB886' : '#E03C31',
+        lineWidth: 2,
+        lineStyle: 0, // Solid
+        axisLabelVisible: true,
+        title: `${pos.type} ${pos.quantity}`,
+      });
+      priceLinesRef.current.push(entryLine);
+
+      // Stop Loss
+      if (pos.stopLoss) {
+        const slLine = series.createPriceLine({
+          price: pos.stopLoss,
+          color: '#FF5252',
+          lineWidth: 1,
+          lineStyle: 2, // Dashed
+          axisLabelVisible: true,
+          title: `SL ${pos.quantity}`,
+        });
+        priceLinesRef.current.push(slLine);
+      }
+
+      // Take Profit
+      if (pos.takeProfit) {
+        const tpLine = series.createPriceLine({
+          price: pos.takeProfit,
+          color: '#00E676',
+          lineWidth: 1,
+          lineStyle: 2, // Dashed
+          axisLabelVisible: true,
+          title: `TP ${pos.quantity}`,
+        });
+        priceLinesRef.current.push(tpLine);
+      }
+    });
+
+    // Draw Pending Orders
+    pendingOrders.forEach(order => {
+      if (order.symbol !== symbol) return;
+      const line = series.createPriceLine({
+        price: order.price,
+        color: order.side === 'BUY' ? '#2EB886' : '#E03C31',
+        lineWidth: 1,
+        lineStyle: 2, // Dashed
+        axisLabelVisible: true,
+        title: `LIMIT ${order.side} ${order.quantity}`,
+      });
+      priceLinesRef.current.push(line);
+    });
+
+    // Debug Export for E2E Tests
+    (window as any).__CHART_DEBUG__ = {
+      priceLinesCount: priceLinesRef.current.length,
+      coordinateToPrice: (y: number) => series.coordinateToPrice(y),
+      priceToCoordinate: (p: number) => series.priceToCoordinate(p)
+    };
+
+  }, [core, symbol, prevDataLengthRef.current, lastEngineUpdate]); // Re-render when engine state or data length changes
 
   // Handle Dynamic Settings Updates
   useEffect(() => {
