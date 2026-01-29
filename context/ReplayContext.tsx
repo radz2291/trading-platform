@@ -110,14 +110,15 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [state.skipGaps, state.speed]);
 
     const toggleReplay = useCallback((startTime?: number) => {
+        let isEnteringMode = false;
+        let targetTime = 0;
+
         setState(prev => {
             const isEntering = !prev.isReplayMode;
+            isEnteringMode = isEntering;
             let time = startTime || prev.currentTime;
 
             if (isEntering && time === 0) {
-                // If entering replay without a specific time, default to 100 bars back?
-                // Or just latest?
-                // Logic: Math.max(0, length - 100)
                 const symbol = dataState.currentSymbol;
                 const tf = dataState.currentTimeframe;
                 const len = core.getDataLength(symbol, tf);
@@ -127,10 +128,14 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                     if (candle) time = candle.time;
                 }
             }
-
-            if (isEntering) core.tick(time);
+            targetTime = time;
             return { ...prev, isReplayMode: isEntering };
         });
+
+        // Run side effects AFTER setState call
+        if (isEnteringMode) {
+            core.tick(targetTime);
+        }
     }, [core, dataState.currentSymbol, dataState.currentTimeframe]);
 
     const play = useCallback(() => core.play(), [core]);

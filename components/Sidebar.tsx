@@ -2,11 +2,13 @@
 import React from 'react';
 import { SidebarSection, MetadataItem } from './ui/DataDisplay';
 import { Navigation } from './ui/Navigation';
-import TradePanel from './TradePanel';
+// import TradePanel from './TradePanel'; // Replaced
 import StatsWidget from './StatsWidget';
 import DataReadinessHub from './DataReadinessHub';
 import { useData } from '../context';
 import { MOCK_TRADING_STATS } from '../config/mocks';
+
+const TradeExecutionPanel = React.lazy(() => import('./Trade/TradeExecutionPanel').then(module => ({ default: module.TradeExecutionPanel })));
 
 interface SidebarProps {
     activeTab: 'chart' | 'trade' | 'stats' | 'data';
@@ -39,13 +41,11 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
             {/* Tabbed Content Area */}
             <div className="flex-1 overflow-y-auto pb-6 custom-scrollbar">
                 {activeTab === 'trade' || (isMobile === false && activeTab === 'chart') ? (
-                    <SidebarSection title="Order Details">
-                        <TradePanel
-                            balance={52450.25}
-                            currentPrice={currentAsset.price}
-                            onTrade={(params) => alert(`${params.type} Order Submitted`)}
-                        />
-                    </SidebarSection>
+                    <div className="h-full flex flex-col">
+                        <React.Suspense fallback={<div className="p-4">Loading...</div>}>
+                            <TradeExecutionPanel />
+                        </React.Suspense>
+                    </div>
                 ) : activeTab === 'stats' ? (
                     <SidebarSection title="Performance Data">
                         <StatsWidget stats={stats} />

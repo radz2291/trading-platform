@@ -3,6 +3,7 @@ import { DataProvider } from './DataContext';
 import { UIProvider } from './UIContext';
 import { WatchlistProvider } from './WatchlistContext';
 import { ReplayProvider } from './ReplayContext';
+import { VirtualAccountProvider } from './VirtualAccountContext';
 
 import { EngineProvider } from './EngineContext';
 
@@ -17,7 +18,9 @@ export const CombinedProvider: React.FC<{ children: ReactNode }> = ({ children }
                 <WatchlistProvider>
                     <UIProvider>
                         <ReplayProvider>
-                            {children}
+                            <VirtualAccountProvider>
+                                {children}
+                            </VirtualAccountProvider>
                         </ReplayProvider>
                     </UIProvider>
                 </WatchlistProvider>
@@ -41,3 +44,4 @@ export { useUI } from './UIContext';
 export { useWatchlist } from './WatchlistContext';
 export { useReplay } from './ReplayContext';
 export { useEngine } from './EngineContext';
+export { useVirtualAccounts } from './VirtualAccountContext';

@@ -14,6 +14,7 @@ export interface EngineState {
     currentTime: number;
     isPlaying: boolean;
     portfolio: PortfolioState;
+    pendingOrders: Order[];
     watchlist: string[];
     dataInventory: DataInventoryState;
 }
@@ -63,18 +64,21 @@ export class TradingEngineCore {
 
     subscribe(callback: (state: EngineState) => void): () => void {
         this.subscribers.push(callback);
-        // Immediate notification of current state
-        callback(this.getState());
+        // Immediate notification of current state - deferred to avoid render conflicts
+        Promise.resolve().then(() => callback(this.getState()));
         return () => {
             this.subscribers = this.subscribers.filter(s => s !== callback);
         };
     }
 
     private notifySubscribers(): void {
-        const state = this.getState();
-        for (const subscriber of this.subscribers) {
-            subscriber(state);
-        }
+        // Defer notification to next microtask to avoid React "while rendering" warnings
+        Promise.resolve().then(() => {
+            const state = this.getState();
+            for (const subscriber of this.subscribers) {
+                subscriber(state);
+            }
+        });
     }
 
     play(): void {
@@ -135,6 +139,37 @@ export class TradingEngineCore {
 
     placeOrder(order: Order): void {
         this.pendingOrders.push(order);
+        // Force immediate processing to ensure "instant fill" feedback
+        this.process(this.timeEngine.getTime());
+        this.notifySubscribers();
+    }
+
+    cancelOrder(orderId: string): void {
+        this.pendingOrders = this.pendingOrders.filter(o => o.id !== orderId);
+        this.notifySubscribers();
+    }
+
+    closePosition(tradeId: string): void {
+        const trade = this.portfolioEngine.getState().positions.find(p => p.id === tradeId);
+        if (!trade) return;
+
+        const currentTime = this.timeEngine.getTime();
+        const price = this.marketEngine.getPrice(trade.symbol, currentTime);
+
+        if (price) {
+            // Set exit details on a clone to pass to engine
+            const closingTrade = {
+                ...trade,
+                exitPrice: price.close,
+                exitTime: currentTime
+            };
+            this.portfolioEngine.closePosition(closingTrade);
+            this.notifySubscribers();
+        }
+    }
+
+    setPortfolioState(state: PortfolioState): void {
+        this.portfolioEngine.setState(state);
         this.notifySubscribers();
     }
 
@@ -153,8 +188,15 @@ export class TradingEngineCore {
             }
         }
 
-        const currentTime = this.timeEngine.getTime();
+        this.process(this.timeEngine.getTime());
+        this.notifySubscribers();
+    }
 
+    /**
+     * Internal processing loop for a specific timestamp.
+     * Matches orders, updates PnL, and checks SL/TP exits.
+     */
+    private process(currentTime: number): void {
         for (const symbol of this.watchlist) {
             const price = this.marketEngine.getPrice(symbol, currentTime);
             if (!price) continue;
@@ -162,6 +204,7 @@ export class TradingEngineCore {
             const state = this.portfolioEngine.getState();
             const openPositions = state.positions.filter(p => p.symbol === symbol);
 
+            // 1. Check SL/TP Exits for current positions
             for (const position of openPositions) {
                 const wasClosed = this.orderEngine.checkExits(position, price);
                 if (wasClosed) {
@@ -169,14 +212,17 @@ export class TradingEngineCore {
                 }
             }
 
+            // 2. Update Unrealized PnL
             this.portfolioEngine.updatePrice(symbol, price.close);
 
+            // 3. Process Pending Orders (Fills)
             const results = this.orderEngine.processPriceUpdate(symbol, price, this.pendingOrders);
 
             for (const result of results) {
                 if (result.status === TradeStatus.OPEN) {
                     this.portfolioEngine.addPosition(result);
                 } else if (result.status === TradeStatus.CLOSED) {
+                    // Atomic fill-then-close (e.g. SL hit on same candle)
                     this.portfolioEngine.addPosition(result);
                     this.portfolioEngine.closePosition(result);
                 }
@@ -185,8 +231,6 @@ export class TradingEngineCore {
                 this.pendingOrders = this.pendingOrders.filter(o => o.id !== orderId);
             }
         }
-
-        this.notifySubscribers();
     }
 
     getPrice(symbol: string, time: number): EnginePrice | null {
@@ -317,6 +361,7 @@ export class TradingEngineCore {
             currentTime: this.timeEngine.getTime(),
             isPlaying: this.timeEngine.getIsPlaying(),
             portfolio: this.portfolioEngine.getState(),
+            pendingOrders: [...this.pendingOrders],
             watchlist: [...this.watchlist],
             dataInventory: this.dataInventory.getState()
         };

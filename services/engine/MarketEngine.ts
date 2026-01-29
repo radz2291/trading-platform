@@ -7,7 +7,7 @@ export type { EnginePrice } from '../../types';
 export class MarketEngine {
     private data: Map<string, Map<Timeframe, Candle[]>> = new Map();
     private masterSymbol: string | null = null;
-    private readonly MAX_CACHE_SIZE = 10000;
+    private readonly MAX_CACHE_SIZE = 100000;
 
     loadData(symbol: string, timeframe: Timeframe, candles: Candle[]) {
         if (!this.data.has(symbol)) {
@@ -53,23 +53,33 @@ export class MarketEngine {
         const tfMap = this.data.get(symbol);
         if (!tfMap) return null;
 
-        // Use lowest timeframe for best granularity (e.g. 1m) or fallback
-        const timeframe = this.getBestTimeframe(symbol);
-        if (!timeframe) return null;
+        // Try timeframes in order of granularity. 
+        // If we are looking for a price at a specific time, we prefer the highest precision 
+        // available for THAT specific time.
+        const priorities: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
 
-        const candles = tfMap.get(timeframe)!;
-        const candle = this.findCandleAtOrBefore(candles, time);
+        for (const tf of priorities) {
+            const candles = tfMap.get(tf);
+            if (!candles || candles.length === 0) continue;
 
-        if (!candle) return null;
+            // Optional: If the time is way before the first candle in this TF, skip it.
+            // This allows falling back to a TF that might have deeper history.
+            if (time < candles[0].time) continue;
 
-        return {
-            price: candle.close,
-            open: candle.open,
-            high: candle.high,
-            low: candle.low,
-            close: candle.close,
-            time: candle.time // Return the actual candle time
-        };
+            const candle = this.findCandleAtOrBefore(candles, time);
+            if (candle) {
+                return {
+                    price: candle.close,
+                    open: candle.open,
+                    high: candle.high,
+                    low: candle.low,
+                    close: candle.close,
+                    time: candle.time
+                };
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -179,19 +189,26 @@ export class MarketEngine {
     getFirstAvailableTime(symbol: string): number | null {
         const tfMap = this.data.get(symbol);
         if (!tfMap) return null;
-        const timeframe = this.getBestTimeframe(symbol);
-        if (!timeframe) return null;
-        const candles = tfMap.get(timeframe);
-        return candles && candles.length > 0 ? candles[0].time : null;
+        let first: number | null = null;
+        for (const candles of tfMap.values()) {
+            if (candles.length > 0) {
+                if (first === null || candles[0].time < first) first = candles[0].time;
+            }
+        }
+        return first;
     }
 
     getLatestAvailableTime(symbol: string): number | null {
         const tfMap = this.data.get(symbol);
         if (!tfMap) return null;
-        const timeframe = this.getBestTimeframe(symbol);
-        if (!timeframe) return null;
-        const candles = tfMap.get(timeframe);
-        return candles && candles.length > 0 ? candles[candles.length - 1].time : null;
+        let latest: number | null = null;
+        for (const candles of tfMap.values()) {
+            if (candles.length > 0) {
+                const candleTime = candles[candles.length - 1].time;
+                if (latest === null || candleTime > latest) latest = candleTime;
+            }
+        }
+        return latest;
     }
 
     private getBestTimeframe(symbol: string): Timeframe | null {

@@ -11,6 +11,9 @@ import { useResponsive } from './hooks/useResponsive';
 import { LayoutComposition } from './components/LayoutComposition';
 import { GlobalMenuManager } from './components/GlobalMenuManager';
 
+// Lazy load the sidebar
+const TradeSidebar = React.lazy(() => import('./components/Trade/TradeSidebar').then(module => ({ default: module.TradeSidebar })));
+
 const AppContent: React.FC = () => {
   const { state: dataState } = useData();
   const { state: uiState, setDrawingTool } = useUI();
@@ -19,7 +22,6 @@ const AppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'stats' | 'data'>('chart');
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
   const { isMobile } = useResponsive();
-
 
   return (
     <LayoutComposition
@@ -33,25 +35,30 @@ const AppContent: React.FC = () => {
           setIsDrawingToolbarVisible={setIsDrawingToolbarVisible}
         />
 
-        <div className="flex-1 min-h-0 relative h-full">
-          <OverlayProvider>
-            <ChartWorkspace overlays={<OverlayContainer />}>
-              <TradingViewChart
-                symbol={dataState.currentSymbol}
-                timeframe={dataState.currentTimeframe}
-              />
+        <div className="flex-1 min-h-0 relative h-full flex">
+          {/* Chart Area - Grows to fill available space */}
+          <div className="flex-1 relative h-full min-w-0">
+            <OverlayProvider>
+              <ChartWorkspace overlays={<OverlayContainer />}>
+                <TradingViewChart
+                  symbol={dataState.currentSymbol}
+                  timeframe={dataState.currentTimeframe}
+                />
 
-              {isDrawingToolbarVisible && (
-                <ChartWidget id="drawing-toolbar" initialPos="left-center">
-                  <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />
+                {isDrawingToolbarVisible && (
+                  <ChartWidget id="drawing-toolbar" initialPos="left-center">
+                    <DrawingToolbar activeTool={uiState.activeDrawingTool} onSelectTool={setDrawingTool} />
+                  </ChartWidget>
+                )}
+
+                <ChartWidget id="replay-toolbar" initialPos="top-center">
+                  <ReplayToolbar />
                 </ChartWidget>
-              )}
+              </ChartWorkspace>
+            </OverlayProvider>
+          </div>
 
-              <ChartWidget id="replay-toolbar" initialPos="top-center">
-                <ReplayToolbar />
-              </ChartWidget>
-            </ChartWorkspace>
-          </OverlayProvider>
+          {/* Trade Sidebar - Conditional Render */}
         </div>
       </main>
     </LayoutComposition >

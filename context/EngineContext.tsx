@@ -24,6 +24,11 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         core: globalCore
     }), []);
 
+    // Director Mode Exposure
+    if (import.meta.env.DEV) {
+        (window as any).__ARA_ENGINE__ = globalCore;
+    }
+
     return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
 };
 
