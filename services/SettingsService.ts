@@ -26,6 +26,37 @@ export interface ReplaySettings {
 }
 
 // =============================================================================
+// Active Indicators
+// =============================================================================
+
+export interface StoredActiveIndicator {
+    instanceId: string;
+    pluginId: string;
+    settings: Record<string, any>;
+    visible: boolean;
+}
+
+export const loadActiveIndicators = (): StoredActiveIndicator[] => {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEYS.ACTIVE_INDICATORS);
+        if (stored) {
+            return JSON.parse(stored);
+        }
+    } catch (error) {
+        console.warn('[SettingsService] Failed to load active indicators:', error);
+    }
+    return [];
+};
+
+export const saveActiveIndicators = (indicators: StoredActiveIndicator[]): void => {
+    try {
+        localStorage.setItem(STORAGE_KEYS.ACTIVE_INDICATORS, JSON.stringify(indicators));
+    } catch (error) {
+        console.warn('[SettingsService] Failed to save active indicators:', error);
+    }
+};
+
+// =============================================================================
 // Chart Settings
 // =============================================================================
 
@@ -115,6 +146,7 @@ export const resetAllSettings = (): void => {
     try {
         localStorage.removeItem(STORAGE_KEYS.CHART_SETTINGS);
         localStorage.removeItem(STORAGE_KEYS.REPLAY_SETTINGS);
+        localStorage.removeItem(STORAGE_KEYS.ACTIVE_INDICATORS);
         // We might want to clear widget positions too, but finding all keys is hard without a prefix list.
         // For now, let's leave them or user can clear cache.
         console.log('[SettingsService] All settings reset to defaults');

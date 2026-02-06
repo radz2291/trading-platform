@@ -28,6 +28,7 @@ export const STORAGE_KEYS = {
     CURRENT_TIMEFRAME: 'ara_current_timeframe',
     CHART_SETTINGS: 'ara_chart_settings',
     REPLAY_SETTINGS: 'ara_replay_settings',
+    ACTIVE_INDICATORS: 'ara_active_indicators',
 } as const;
 
 // Default chart settings (matches UIContext initial state)

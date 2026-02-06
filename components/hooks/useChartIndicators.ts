@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IChartApi, ISeriesApi, LineSeries, HistogramSeries } from 'lightweight-charts';
 import { useEngine } from '../../context/EngineContext';
 import { useUI } from '../../context/UIContext';
@@ -18,42 +18,90 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
 
     // Track series instances by indicator ID
     // Map<IndicatorID, SeriesApi[]>
+    // Track series instances by indicator ID
+    // Map<IndicatorID, SeriesApi[]>
     const indicatorSeriesRef = useRef<Map<string, ISeriesApi<any>[]>>(new Map());
+
+    // Force re-run when engine updates (e.g. data loaded, new tick)
+    const [dataVersion, setDataVersion] = useState(0);
+
+    useEffect(() => {
+        return core.subscribe(() => {
+            // We could optimize this to only update on relevant changes,
+            // but for now, we want to react to everything (ticks, loads).
+            // Using functional update to avoid stale closures if we used that, 
+            // though here we just increment.
+            setDataVersion(v => v + 1);
+        });
+    }, [core]);
 
     useEffect(() => {
         const updateIndicators = async () => {
             if (!chartRef.current) return;
 
-            const activeIds = uiState.activeIndicators;
+            const activeIndicators = uiState.activeIndicators;
 
             // 1. Cleanup removed indicators
-            const currentIds = new Set(activeIds);
-            for (const [id, seriesList] of indicatorSeriesRef.current.entries()) {
-                if (!currentIds.has(id)) {
+            const currentInstanceIds = new Set(activeIndicators.map(i => i.instanceId));
+            let removedAny = false;
+
+            for (const [instanceId, seriesList] of indicatorSeriesRef.current.entries()) {
+                if (!currentInstanceIds.has(instanceId)) {
                     seriesList.forEach(s => chartRef.current?.removeSeries(s));
-                    indicatorSeriesRef.current.delete(id);
+                    indicatorSeriesRef.current.delete(instanceId);
+                    removedAny = true;
+                }
+            }
+
+            // Hack: Clean up empty panes if no separate-pane indicators remain
+            // Lightweight Charts sometimes leaves an empty pane 1 if the heater series is removed.
+            if (removedAny) {
+                const hasSeparatePaneIndicators = activeIndicators.some(ind => {
+                    const plugin = IndicatorRegistry.getPlugin(ind.pluginId);
+                    return plugin?.metadata.defaultPane === 'separate';
+                });
+
+                if (!hasSeparatePaneIndicators) {
+                    try {
+                        // Attempt strict cleanup of Pane 1 if it persists
+                        // @ts-ignore - Internal or extended API check
+                        if (typeof chartRef.current.removePane === 'function') {
+                            // @ts-ignore
+                            chartRef.current.removePane(1);
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
                 }
             }
 
             // 2. Update/Add active indicators
-            for (const id of activeIds) {
+            for (const indicator of activeIndicators) {
                 try {
-                    // Extract Data from Core
-                    const candles = core.getAllData(symbol, timeframe as any) || [];
+                    const { instanceId, pluginId, settings } = indicator;
+
+                    // Extract Data from Core - RESPECTING REPLAY TIME
+                    // We use getVisibleData which handles "Intra-Candle Synthesis"
+                    // This ensures indicators calculate on the *partial* last candle, not the completed future one.
+                    const currentTime = core.getState().currentTime;
+                    const candles = core.getVisibleData(symbol, timeframe as any, currentTime) || [];
+
+                    // Simple guard: if no data, we can't really calculate indicators effectively
+                    if (candles.length === 0) continue;
 
                     const context = {
                         symbol,
                         timeframe: timeframe as any,
                         mainSeries: candles,
-                        inputs: {}, // TODO: Get from UI config
+                        inputs: settings || {}, // Pass user settings
                     };
 
-                    const result = await IndicatorEngine.runIndicator(id, context);
+                    const result = await IndicatorEngine.runIndicator(pluginId, context);
 
                     if (!result) continue;
 
-                    // existing series for this indicator
-                    let existingSeries = indicatorSeriesRef.current.get(id);
+                    // existing series for this indicator INSTANCE
+                    let existingSeries = indicatorSeriesRef.current.get(instanceId);
 
                     // If no series exist (first load), create them
                     if (!existingSeries) {
@@ -61,14 +109,14 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
 
                         result.forEach(item => {
                             // Determine pane from metadata
-                            const plugin = IndicatorRegistry.getPlugin(id);
+                            const plugin = IndicatorRegistry.getPlugin(pluginId);
                             const defaultPane = plugin?.metadata.defaultPane || 'overlay';
                             const pane = defaultPane === 'separate' ? 1 : 0;
 
                             if (item.type === 'line') {
                                 const series = chartRef.current!.addSeries(LineSeries, {
                                     color: item.color || '#2962FF',
-                                    title: item.title || id,
+                                    title: item.title || pluginId,
                                     lineWidth: 2,
                                     priceLineVisible: false,
                                     lastValueVisible: false,
@@ -78,13 +126,12 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                                 if (pane > 0) {
                                     // @ts-ignore - moveToPane is valid in runtime v5
                                     series.moveToPane(pane);
-                                    // Also set price scale logic if needed, but defaults are usually fine for separate pane
                                 }
                                 existingSeries!.push(series);
                             } else if (item.type === 'histogram') {
                                 const series = chartRef.current!.addSeries(HistogramSeries, {
                                     color: item.color || '#26a69a',
-                                    title: item.title || id,
+                                    title: item.title || pluginId,
                                     priceFormat: { type: 'volume' },
                                     // pane,
                                 });
@@ -96,23 +143,29 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                             }
                         });
 
-                        indicatorSeriesRef.current.set(id, existingSeries);
+                        indicatorSeriesRef.current.set(instanceId, existingSeries);
                     }
 
                     // Update data for each series
                     result.forEach((item, index) => {
                         if (existingSeries && existingSeries[index] && item.series) {
                             existingSeries[index].setData(item.series);
+
+                            // Also update style if changed (e.g. color from settings)
+                            // Ideally, we binding settings to style options here
+                            if (item.color) {
+                                existingSeries[index].applyOptions({ color: item.color });
+                            }
                         }
                     });
 
                 } catch (e) {
-                    console.error(`[useChartIndicators] Failed to update ${id}`, e);
+                    console.error(`[useChartIndicators] Failed to update ${indicator.pluginId}`, e);
                 }
             }
         };
 
         updateIndicators();
 
-    }, [uiState.activeIndicators, symbol, timeframe, core]); // Re-run when inputs change
+    }, [uiState.activeIndicators, symbol, timeframe, core, dataVersion]); // Re-run when inputs change or data updates
 };
