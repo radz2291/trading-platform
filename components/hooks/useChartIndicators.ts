@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { IChartApi, ISeriesApi, LineStyle } from 'lightweight-charts';
+import { IChartApi, ISeriesApi, LineSeries, HistogramSeries } from 'lightweight-charts';
 import { useEngine } from '../../context/EngineContext';
 import { useUI } from '../../context/UIContext';
 import { IndicatorEngine } from '../../services/indicators/IndicatorEngine';
@@ -59,21 +59,27 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                         existingSeries = [];
 
                         result.forEach(item => {
+                            // Determine if this indicator goes to a separate pane
+                            // For v0.4, we simple hardcode logic based on ID or type
+                            const pane = (id.includes('rsi') || id.includes('macd')) ? 1 : 0;
+
                             if (item.type === 'line') {
-                                const series = chartRef.current!.addLineSeries({
+                                const series = chartRef.current!.addSeries(LineSeries, {
                                     color: item.color || '#2962FF',
                                     title: item.title || id,
                                     lineWidth: 2,
                                     priceLineVisible: false,
                                     lastValueVisible: false,
+                                    pane,
                                 });
                                 existingSeries!.push(series);
                             } else if (item.type === 'histogram') {
-                                const series = chartRef.current!.addHistogramSeries({
+                                const series = chartRef.current!.addSeries(HistogramSeries, {
                                     color: item.color || '#26a69a',
                                     title: item.title || id,
                                     priceFormat: { type: 'volume' },
-                                    priceScaleId: 'volume', // Put on separate scale or overlay?
+                                    priceScaleId: pane === 1 ? 'right' : 'overlay',
+                                    pane,
                                 });
                                 existingSeries!.push(series);
                             }

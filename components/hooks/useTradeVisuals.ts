@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback, useRef } from 'react';
-import { IChartApi, ISeriesApi, LineWidth } from 'lightweight-charts';
+import { IChartApi, ISeriesApi, LineWidth, createSeriesMarkers } from 'lightweight-charts';
 import type { TradingEngineCore } from '../../services/engine/TradingEngineCore';
 
 interface UseTradeVisualsParams {
@@ -9,6 +9,7 @@ interface UseTradeVisualsParams {
     canvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
     chartContainerRef: React.MutableRefObject<HTMLElement | null>;
     symbol: string;
+    isChartReady: boolean;
 }
 
 export const useTradeVisuals = ({
@@ -17,15 +18,18 @@ export const useTradeVisuals = ({
     seriesRef,
     canvasRef,
     chartContainerRef,
-    symbol
+    symbol,
+    isChartReady
 }: UseTradeVisualsParams) => {
     // Retained Mode: Track created price lines
     const priceLinesMap = useRef<Map<string, any>>(new Map()); // Key -> IPriceLine
+    // Track markers primitive
+    const markersPrimitiveRef = useRef<any>(null);
 
     useEffect(() => {
         const checkReady = () => chartRef.current && seriesRef.current && canvasRef.current && chartContainerRef.current;
 
-        if (!checkReady() || !core || !symbol) return;
+        if (!isChartReady || !checkReady() || !core || !symbol) return;
 
         const chart = chartRef.current!;
         const series = seriesRef.current!;
@@ -81,7 +85,12 @@ export const useTradeVisuals = ({
             });
 
             markers.sort((a, b) => (a.time as number) - (b.time as number));
-            series.setMarkers(markers);
+
+            // Initialize markers primitive if needed
+            if (!markersPrimitiveRef.current) {
+                markersPrimitiveRef.current = createSeriesMarkers(series);
+            }
+            markersPrimitiveRef.current.setMarkers(markers);
 
             // --- PRICE LINES (SL/TP & Pending) ---
             const newKeys = new Set<string>();
@@ -200,6 +209,6 @@ export const useTradeVisuals = ({
             chart.timeScale().unsubscribeVisibleLogicalRangeChange(onScroll);
         };
 
-    }, [core, symbol, /* refs implicitly stable */]);
+    }, [core, symbol, isChartReady]);
 
 };

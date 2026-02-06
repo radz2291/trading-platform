@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi } from 'lightweight-charts';
+import { createChart, ColorType, CrosshairMode, IChartApi, ISeriesApi, CandlestickSeries } from 'lightweight-charts';
 import { Candle, IndicatorType, Timeframe } from '../types';
 import { theme } from '../config/theme';
 import { useReplay } from '../context/ReplayContext';
@@ -52,6 +52,9 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
         textColor: theme.chart.textColor,
         fontSize: theme.chart.fontSize,
         fontFamily: theme.chart.fontFamily,
+        panes: {
+          enableResize: true,
+        },
       },
       grid: {
         vertLines: theme.chart.grid.vertLines,
@@ -92,7 +95,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
       container.style.cursor = 'default';
     }
 
-    const candlestickSeries = chart.addCandlestickSeries({
+    const candlestickSeries = chart.addSeries(CandlestickSeries, {
       upColor: theme.chart.candles.upColor,
       downColor: theme.chart.candles.downColor,
       borderVisible: theme.chart.candles.borderVisible,
@@ -155,7 +158,8 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     seriesRef: candlestickSeriesRef,
     canvasRef,
     chartContainerRef,
-    symbol
+    symbol,
+    isChartReady
   });
 
   // Setup Subscription ONCE - Removed as handled by hooks? 
