@@ -39,21 +39,31 @@ class IndicatorEngineService {
     }
 
     public async runIndicator(id: string, context: Omit<CalculationContext, 'utils' | 'getData'>): Promise<IndicatorResult> {
-        if (!this.worker) {
-            throw new Error('Worker not initialized');
-        }
+        // Legacy: Wrapper around single-shot
+        return this.initSession('legacy_oneshot_' + Date.now(), id, context);
+    }
+
+    public async initSession(instanceId: string, pluginId: string, context: Omit<CalculationContext, 'utils' | 'getData'>): Promise<IndicatorResult> {
+        return this.sendRequest('INIT_SESSION', { instanceId, pluginId, context });
+    }
+
+    public async updateSession(instanceId: string, candles: any[], replaceLast: boolean = false): Promise<IndicatorResult> {
+        return this.sendRequest('UPDATE_SESSION', { instanceId, candles, replaceLast });
+    }
+
+    public async cleanupSession(instanceId: string): Promise<void> {
+        // fire and forget for cleanup usually, or wait ack
+        await this.sendRequest('CLEANUP_SESSION', { instanceId });
+    }
+
+    private async sendRequest(type: string, payload: any): Promise<any> {
+        if (!this.worker) throw new Error('Worker not initialized');
 
         const requestId = `req_${++this.requestCounter}_${Date.now()}`;
 
         return new Promise((resolve, reject) => {
             this.pendingRequests.set(requestId, { resolve, reject });
-
-            this.worker!.postMessage({
-                type: 'CALCULATE',
-                id,
-                context, // structured clone (data only, no functions)
-                requestId
-            });
+            this.worker!.postMessage({ type, payload, requestId });
         });
     }
 
