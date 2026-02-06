@@ -10,12 +10,13 @@ import { MOCK_TRADING_STATS } from '../config/mocks';
 import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 
 import { AccountSelector } from './Trade/AccountSelector';
+import { IndicatorSidebar } from './Indicator/IndicatorSidebar';
 
 const TradeExecutionPanel = React.lazy(() => import('./Trade/TradeExecutionPanel').then(module => ({ default: module.TradeExecutionPanel })));
 
 interface SidebarProps {
-    activeTab: 'chart' | 'trade' | 'history' | 'data';
-    onTabChange: (tab: 'chart' | 'trade' | 'history' | 'data') => void;
+    activeTab: 'chart' | 'trade' | 'history' | 'data' | 'indicators';
+    onTabChange: (tab: 'chart' | 'trade' | 'history' | 'data' | 'indicators') => void;
     isMobile: boolean;
 }
 
@@ -53,6 +54,8 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
                     </SidebarSection>
                 ) : activeTab === 'data' ? (
                     <DataReadinessHub />
+                ) : activeTab === 'indicators' ? (
+                    <IndicatorSidebar />
                 ) : null}
             </div>
 
@@ -61,7 +64,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
                 <div className="h-14 border-t border-white/5 mica shrink-0 px-2 mt-auto">
                     <Navigation
                         variant="sidebar"
-                        activeTab={activeTab === 'chart' ? 'trade' : activeTab as 'trade' | 'history' | 'data'}
+                        activeTab={activeTab === 'chart' ? 'trade' : activeTab}
                         onTabChange={onTabChange}
                     />
                 </div>

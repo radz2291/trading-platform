@@ -3,8 +3,7 @@ import { useData, useUI, useWatchlist, useReplay, useAccount, TIMEFRAMES } from 
 import { ChartSettingsMenu } from './ChartSettingsMenu';
 import SyncStatusIndicator from './SyncStatusIndicator';
 import { Asset } from '../types';
-import { IndicatorRegistry } from '../services/indicators/IndicatorRegistry';
-import { IndicatorMetadata } from '../types/Indicator';
+
 
 interface GlobalMenuManagerProps {
     isDrawingToolbarVisible: boolean;
@@ -20,23 +19,6 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
     const { state: replayState, toggleReplay } = useReplay();
     const { watchlist } = useWatchlist();
     const [activeMenu, setActiveMenu] = useState<'symbol' | 'indicators' | 'settings' | 'more' | null>(null);
-    const [availableIndicators, setAvailableIndicators] = useState<IndicatorMetadata[]>([]);
-
-    // Load indicators on open
-    const handleOpenIndicators = () => {
-        if (activeMenu === 'indicators') {
-            setActiveMenu(null);
-            return;
-        }
-        setAvailableIndicators(IndicatorRegistry.getAvailableIndicators());
-        setActiveMenu('indicators');
-    };
-
-    const handleSelectIndicator = (id: string) => {
-        console.log(`[UI] Select Indicator: ${id}`);
-        // In V0.2 this will actually load the plugin
-        setActiveMenu(null);
-    };
 
     const railBtnClass = (isActive: boolean) =>
         `px-2.5 py-1 rounded text-[12px] font-semibold transition-all shrink-0 flex items-center justify-center gap-1.5 ${isActive ? 'bg-white/10 text-white' : 'text-[#8E8E93] hover:text-white hover:bg-white/5'
@@ -104,42 +86,7 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
                 </div>
 
 
-                <div className="h-4 w-[1px] bg-white/10 mx-1 shrink-0" />
 
-                {/* Indicators Menu */}
-                <div className="relative">
-                    <button
-                        onClick={handleOpenIndicators}
-                        className={railBtnClass(activeMenu === 'indicators')}
-                    >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                        <span className="hidden sm:inline">Indicators</span>
-                    </button>
-                    {activeMenu === 'indicators' && (
-                        <div className="absolute top-11 left-0 w-64 mica border border-white/10 rounded-xl shadow-2xl py-1.5 z-[200]">
-                            <div className="px-3 py-1 mb-1 border-b border-white/5">
-                                <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Available Scripts</span>
-                            </div>
-                            {availableIndicators.length === 0 ? (
-                                <div className="px-4 py-2 text-white/40 text-xs">No indicators found</div>
-                            ) : (
-                                availableIndicators.map(ind => (
-                                    <button
-                                        key={ind.id}
-                                        onClick={() => handleSelectIndicator(ind.id)}
-                                        className="w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 text-left group"
-                                    >
-                                        <div>
-                                            <span className="text-[12px] font-bold text-white/80 group-hover:text-white block">{ind.name}</span>
-                                            <span className="text-[10px] text-white/40">{ind.group}</span>
-                                        </div>
-                                        <svg className="w-3 h-3 text-white/20 group-hover:text-[#C1B4FF] opacity-0 group-hover:opacity-100" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
-                                    </button>
-                                ))
-                            )}
-                        </div>
-                    )}
-                </div>
             </div>
 
             {/* Right Group: Tools, Replay, Settings */}

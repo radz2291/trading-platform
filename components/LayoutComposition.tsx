@@ -6,8 +6,8 @@ import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 
 interface LayoutCompositionProps {
     isMobile: boolean;
-    activeTab: 'chart' | 'trade' | 'history' | 'data';
-    setActiveTab: (tab: 'chart' | 'trade' | 'history' | 'data') => void;
+    activeTab: 'chart' | 'trade' | 'history' | 'data' | 'indicators';
+    setActiveTab: (tab: 'chart' | 'trade' | 'history' | 'data' | 'indicators') => void;
     children: ReactNode;
 }
 

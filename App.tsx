@@ -19,7 +19,7 @@ const AppContent: React.FC = () => {
   const { state: uiState, setDrawingTool } = useUI();
   const { state: replayState } = useReplay();
 
-  const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'stats' | 'data'>('chart');
+  const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'history' | 'data' | 'indicators'>('chart');
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
   const { isMobile } = useResponsive();
 
