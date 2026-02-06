@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { useUI } from '../context/UIContext';
 import { useReplay } from '../context/ReplayContext';

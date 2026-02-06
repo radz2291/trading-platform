@@ -7,7 +7,9 @@ import { useReplay } from '../../context/ReplayContext';
 import { useUI } from '../../context/UIContext';
 
 // Mocks
-vi.mock('../../context/EngineContext');
+vi.mock('../../context/EngineContext', () => ({
+    useEngine: vi.fn(),
+}));
 vi.mock('../../context/ReplayContext');
 vi.mock('../../context/UIContext');
 vi.mock('../../context/OverlayContext', () => ({
@@ -18,35 +20,53 @@ vi.mock('../../context/OverlayContext', () => ({
     })
 }));
 
-// Mock lightweight-charts
-const setDataMock = vi.fn();
-const updateMock = vi.fn();
-const applyOptionsMock = vi.fn();
-const timeScaleMock = {
-    subscribeVisibleTimeRangeChange: vi.fn(),
-    unsubscribeVisibleTimeRangeChange: vi.fn(),
-    subscribeVisibleLogicalRangeChange: vi.fn(),
-    unsubscribeVisibleLogicalRangeChange: vi.fn(),
-    fitContent: vi.fn(),
-    scrollToPosition: vi.fn(),
-    getVisibleRange: vi.fn(),
-    setVisibleRange: vi.fn(),
-    getVisibleLogicalRange: vi.fn(),
-    setVisibleLogicalRange: vi.fn(),
-};
+// Define mocks using vi.hoisted to ensure they exist before vi.mock factory runs
+const { setDataMock, updateMock, applyOptionsMock, setMarkersMock, createPriceLineMock, chartMock } = vi.hoisted(() => {
+    const setDataMock = vi.fn();
+    const updateMock = vi.fn();
+    const applyOptionsMock = vi.fn();
+    const setMarkersMock = vi.fn();
+    const createPriceLineMock = vi.fn();
 
-const chartMock = {
-    addCandlestickSeries: vi.fn(() => ({
-        setData: setDataMock,
-        update: updateMock,
+    const timeScaleMock = {
+        subscribeVisibleTimeRangeChange: vi.fn(),
+        unsubscribeVisibleTimeRangeChange: vi.fn(),
+        subscribeVisibleLogicalRangeChange: vi.fn(),
+        unsubscribeVisibleLogicalRangeChange: vi.fn(),
+        fitContent: vi.fn(),
+        scrollToPosition: vi.fn(),
+        getVisibleRange: vi.fn(),
+        setVisibleRange: vi.fn(),
+        getVisibleLogicalRange: vi.fn(),
+        setVisibleLogicalRange: vi.fn(),
+        timeToCoordinate: vi.fn().mockReturnValue(100),
+    };
+
+    const chartMock = {
+        addCandlestickSeries: vi.fn(() => ({
+            setData: setDataMock,
+            update: updateMock,
+            applyOptions: applyOptionsMock,
+            setMarkers: setMarkersMock,
+            createPriceLine: createPriceLineMock,
+            priceToCoordinate: vi.fn().mockReturnValue(100),
+        })),
+        timeScale: () => timeScaleMock,
         applyOptions: applyOptionsMock,
-    })),
-    timeScale: () => timeScaleMock,
-    applyOptions: applyOptionsMock,
-    remove: vi.fn(),
-    subscribeClick: vi.fn(),
-    unsubscribeClick: vi.fn(),
-};
+        remove: vi.fn(),
+        subscribeClick: vi.fn(),
+        unsubscribeClick: vi.fn(),
+    };
+
+    return {
+        setDataMock,
+        updateMock,
+        applyOptionsMock,
+        setMarkersMock,
+        createPriceLineMock,
+        chartMock
+    };
+});
 
 vi.mock('lightweight-charts', () => ({
     createChart: vi.fn(() => chartMock),
@@ -67,6 +87,10 @@ describe('TradingViewChart (Refactor)', () => {
         getChartInstruction: vi.fn(),
         getDataLength: vi.fn(),
         getDataIndex: vi.fn(),
+        subscribe: vi.fn(() => () => { }), // Return unsubscribe fn
+        getState: vi.fn(),
+        getVisibleData: vi.fn(),
+        getBoundaries: vi.fn(() => ({ first: 0, latest: 0 })),
     };
 
     beforeEach(() => {
@@ -144,5 +168,75 @@ describe('TradingViewChart (Refactor)', () => {
         // But for the FIRST render, if `getChartInstruction` returns UPDATE (for some reason), it should call `update`.
 
         expect(updateMock).toHaveBeenCalledWith(updateCandle);
+    });
+
+    it('should update markers based on portfolio history', () => {
+        // Setup Portfolio with History
+        const historyTrade = {
+            id: 't1', symbol: 'BTCUSDT', type: 'BUY', entryTime: 1000, exitTime: 2000,
+            entryPrice: 100, exitPrice: 110, quantity: 1, status: 'CLOSED', pnl: 10
+        };
+        const activeTrade = {
+            id: 't2', symbol: 'BTCUSDT', type: 'SELL', entryTime: 3000,
+            entryPrice: 200, quantity: 1, status: 'OPEN'
+        };
+
+        const engineState = {
+            currentTime: 4000,
+            portfolio: {
+                positions: [activeTrade],
+                history: [historyTrade]
+            },
+            pendingOrders: [],
+            watchlist: [],
+            dataInventory: {}
+        };
+
+        // Mock State Return
+        const { core } = (useEngine as any)();
+        core.getState = vi.fn().mockReturnValue(engineState);
+
+        // We need to trigger the subscription callback to update local state logic if sticking to that pattern,
+        // OR rely on the fact that the component calls core.getState() in some effects.
+        // Actually, looking at the code, it subscribes to core.
+        // Let's manually trigger the subscription if we can access the callback,
+        // but for now, let's assume the initial render or effect setup grabs it.
+
+        // Wait, the component uses `core.subscribe`. We mocked `subscribe` but didn't capture the callback easily
+        // in existing mocks (it's in the component implementation).
+        // Let's rely on the mock setup in `useEngine` if possible, or mock subscribe to capture it.
+
+        let subscriberCallback: any;
+        core.subscribe.mockImplementation((cb: any) => {
+            subscriberCallback = cb;
+            return () => { };
+        });
+
+        render(<TradingViewChart symbol="BTCUSDT" timeframe="1m" />);
+
+        // Simulate Engine Update
+        if (subscriberCallback) subscriberCallback(engineState);
+
+        // Markers should be:
+        // 1. History IN (Time 1000)
+        // 2. History OUT (Time 2000)
+        // 3. Position IN (Time 3000)
+        // Total 3 markers, sorted by time.
+
+        // Note: The mock `addCandlestickSeries` returns an object with `setMarkers`.
+        expect(chartMock.addCandlestickSeries().setMarkers).toHaveBeenCalled();
+        const calls = (chartMock.addCandlestickSeries().setMarkers as any).mock.calls;
+        const lastCall = calls[calls.length - 1][0];
+
+        expect(lastCall.length).toBe(3);
+        expect(lastCall[0].time).toBe(1000);
+        expect(lastCall[1].time).toBe(2000);
+        expect(lastCall[2].time).toBe(3000);
+    });
+
+    it('should render canvas for trade lines', () => {
+        const { container } = render(<TradingViewChart symbol="BTCUSDT" timeframe="1m" />);
+        const canvas = container.querySelector('canvas');
+        expect(canvas).toBeTruthy();
     });
 });
