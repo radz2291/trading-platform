@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { useVirtualAccounts, useEngine, useData } from '../../context';
-import { OrderType, Side } from '../../services/engine/OrderEngine';
+import { useAccount, useEngine, useData } from '../../context';
+import { OrderType, Side } from '../../types';
 import { useUI } from '../../context/UIContext';
 import { SidebarSection } from '../ui/DataDisplay';
 
 export const OrderTicket: React.FC = () => {
-    const { activeAccount } = useVirtualAccounts();
+    const { currentAccount } = useAccount();
     const { core } = useEngine();
     const { state: dataState } = useData();
     const { state: uiState, setPickingPriceFor } = useUI();
@@ -18,7 +18,7 @@ export const OrderTicket: React.FC = () => {
     const [takeProfit, setTakeProfit] = useState('');
 
     const handleSubmit = () => {
-        if (!activeAccount) return;
+        if (!currentAccount) return;
 
         const numericVolume = parseFloat(volume);
         if (isNaN(numericVolume) || numericVolume <= 0) return;
@@ -203,10 +203,12 @@ export const OrderTicket: React.FC = () => {
             {/* Execution Button */}
             <button
                 onClick={handleSubmit}
-                disabled={!activeAccount}
+                disabled={!currentAccount}
                 className={`py-3 rounded-sm font-bold text-[11px] text-white shadow-lg transition-all active:scale-[0.98] ${accentColor} hover:brightness-110 disabled:opacity-50 mt-2`}
             >
-                {orderType === 'MARKET' ? `${direction} MARKET` : `PLACE ${orderType} ${direction}`}
+                {!currentAccount
+                    ? "SELECT ACCOUNT TO TRADE"
+                    : orderType === 'MARKET' ? `${direction} MARKET` : `PLACE ${orderType} ${direction}`}
             </button>
         </div>
     );

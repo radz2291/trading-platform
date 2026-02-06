@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useData, useUI, useWatchlist, useReplay, TIMEFRAMES } from '../context';
+import { useData, useUI, useWatchlist, useReplay, useAccount, TIMEFRAMES } from '../context';
 import { ChartSettingsMenu } from './ChartSettingsMenu';
 import SyncStatusIndicator from './SyncStatusIndicator';
 import { Asset } from '../types';
@@ -110,4 +110,4 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
             </div>
         </div>
     );
-};
+}

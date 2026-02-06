@@ -103,3 +103,57 @@ export interface AppState {
   watchlist: string[]; // List of symbol IDs to sync
   syncProgress: number; // 0-100 percentage of watchful sync
 }
+
+// =============================================================================
+// Engine Types (Moved from Engines to prevent circular deps)
+// =============================================================================
+
+export enum OrderType {
+  MARKET = 'MARKET',
+  LIMIT = 'LIMIT',
+  STOP = 'STOP'
+}
+
+export enum Side {
+  BUY = 'BUY',
+  SELL = 'SELL'
+}
+
+export interface Order {
+  id: string;
+  symbol: string;
+  type: OrderType;
+  side: Side;
+  quantity: number;
+  price?: number; // Entry price for Limit/Stop
+  stopLoss?: number;
+  takeProfit?: number;
+}
+
+export interface PortfolioState {
+  balance: number;
+  equity: number;
+  positions: Trade[];
+  history?: Trade[];
+}
+
+// =============================================================================
+// Persistence Types
+// =============================================================================
+
+export interface SerializedEngineState {
+  currentLogicTime: number; // The internal time of the engine
+  balance: number;
+  equity: number;
+  positions: Trade[];
+  history: Trade[];
+  pendingOrders: Order[];
+  watchlist: string[];
+}
+
+export interface Account {
+  id?: number; // Auto-incremented by Dexie
+  name: string;
+  data: SerializedEngineState;
+  updatedAt: number;
+}

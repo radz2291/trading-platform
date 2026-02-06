@@ -1,5 +1,5 @@
 import Dexie, { Table } from 'dexie';
-import { Candle } from '../types';
+import { Candle, Account } from '../types';
 
 export interface CachedCandle {
     id?: number;
@@ -22,6 +22,7 @@ export interface GlobalStorageStats {
 
 export class AraDatabase extends Dexie {
     candles!: Table<CachedCandle>;
+    accounts!: Table<Account>;
 
     constructor() {
         super('AraDatabase');
@@ -33,11 +34,44 @@ export class AraDatabase extends Dexie {
         this.version(2).stores({
             candles: '++id, symbol, [symbol+timeframe], time'
         });
-        // v20 matches current browser state - no schema change, just version bump
+        // v20 matches current browser state
         this.version(20).stores({
             candles: '++id, symbol, [symbol+timeframe], time'
         });
+        // v21 adds accounts table
+        this.version(21).stores({
+            candles: '++id, symbol, [symbol+timeframe], time',
+            accounts: '++id, name, updatedAt'
+        });
     }
+
+    // --- Account Management ---
+
+    async saveAccount(account: Account): Promise<number> {
+        // Update timestamp
+        account.updatedAt = Date.now();
+        // Upsert (add if no ID, update if ID exists)
+        return await this.accounts.put(account);
+    }
+
+    async getAccount(id: number): Promise<Account | undefined> {
+        return await this.accounts.get(id);
+    }
+
+    async getAllAccounts(): Promise<Account[]> {
+        // Sort by most recently updated
+        return await this.accounts.orderBy('updatedAt').reverse().toArray();
+    }
+
+    async deleteAccount(id: number): Promise<void> {
+        await this.accounts.delete(id);
+    }
+
+    async updateAccountName(id: number, name: string): Promise<void> {
+        await this.accounts.update(id, { name, updatedAt: Date.now() });
+    }
+
+    // --- Candle Management ---
 
     async saveCandles(symbol: string, timeframe: string, candles: Candle[]) {
         const cachedCandles: CachedCandle[] = candles.map(c => ({

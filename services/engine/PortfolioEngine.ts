@@ -1,12 +1,12 @@
 
-import { Trade, TradeStatus, TradeType } from '../../types';
+import { Trade, TradeStatus, TradeType, PortfolioState } from '../../types';
 
-export interface PortfolioState {
-    balance: number;
-    equity: number;
-    positions: Trade[];
-    history?: Trade[];
-}
+// export interface PortfolioState {
+//     balance: number;
+//     equity: number;
+//     positions: Trade[];
+//     history?: Trade[];
+// }
 
 export class PortfolioEngine {
     private initialBalance: number;

@@ -1,28 +1,9 @@
 
 import { EnginePrice } from './MarketEngine';
-import { Trade, TradeStatus, TradeType } from '../../types';
+import { EnginePrice } from './MarketEngine';
+import { Trade, TradeStatus, TradeType, Order, OrderType, Side } from '../../types';
 
-export enum OrderType {
-    MARKET = 'MARKET',
-    LIMIT = 'LIMIT',
-    STOP = 'STOP'
-}
-
-export enum Side {
-    BUY = 'BUY',
-    SELL = 'SELL'
-}
-
-export interface Order {
-    id: string;
-    symbol: string;
-    type: OrderType;
-    side: Side;
-    quantity: number;
-    price?: number; // Entry price for Limit/Stop
-    stopLoss?: number;
-    takeProfit?: number;
-}
+// Enums and Interface moved to types.ts to prevent circular dependency with Account/SerializedState
 
 export class OrderEngine {
     /**

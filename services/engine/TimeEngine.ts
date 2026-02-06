@@ -16,6 +16,10 @@ export class TimeEngine {
         return this.currentTime;
     }
 
+    setTime(time: number): void {
+        this.currentTime = time;
+    }
+
     getIsPlaying(): boolean {
         return this.isPlaying;
     }

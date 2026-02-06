@@ -19,6 +19,8 @@ export interface EngineState {
     dataInventory: DataInventoryState;
 }
 
+import { SerializedEngineState, TradeStatus } from '../../types';
+
 export interface ChartViewState {
     timeRange: { from: number, to: number } | null;
     logicalRange: { from: number, to: number } | null;
@@ -409,5 +411,54 @@ export class TradingEngineCore {
             watchlist: [...this.watchlist],
             dataInventory: this.dataInventory.getState()
         };
+    }
+
+    /**
+     * Serializes the current engine state for permanent storage.
+     */
+    getSerializedState(): SerializedEngineState {
+        const portfolio = this.portfolioEngine.getState();
+
+        return {
+            balance: portfolio.balance,
+            equity: portfolio.equity,
+            positions: portfolio.positions || [],
+            history: portfolio.history || [],
+            currentLogicTime: this.timeEngine.getTime(),
+            pendingOrders: [...this.pendingOrders],
+            watchlist: [...this.watchlist]
+        };
+    }
+
+    /**
+     * Restores the engine state from storage.
+     * WARNING: This is a destructive operation that resets the active session.
+     */
+    async restoreState(state: SerializedEngineState): Promise<void> {
+        console.log('[TradingEngineCore] Restoring state...', state);
+
+        // 1. Time Engine (Reset first to establish clock)
+        this.pause();
+        this.timeEngine.setTime(state.currentLogicTime);
+
+        // 2. Portfolio Engine
+        this.portfolioEngine.setState({
+            balance: state.balance,
+            equity: state.equity,
+            positions: state.positions,
+            history: state.history
+        });
+
+        // 3. Order Engine & Internal State
+        this.pendingOrders = state.pendingOrders || [];
+        this.watchlist = state.watchlist || [];
+
+        // 4. Force Hydration for the restored watchlist
+        // We don't await this strictly to block UI, but good to ensure data is there.
+        // We will notify subscribers immediately though.
+        await this.initialize(this.watchlist, '1h'); // Re-hydrate
+
+        this.notifySubscribers();
+        console.log('[TradingEngineCore] State restored.');
     }
 }

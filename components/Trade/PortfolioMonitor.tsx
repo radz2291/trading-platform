@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { useVirtualAccounts, useEngine } from '../../context';
+import { useAccount, useEngine } from '../../context';
 import { Trade, TradeType } from '../../types';
 
 export const PortfolioMonitor: React.FC = () => {
-    const { activeAccount } = useVirtualAccounts();
+    const { currentAccount } = useAccount();
     const { core } = useEngine();
     const [positions, setPositions] = useState<Trade[]>([]);
     const [pendingOrders, setPendingOrders] = useState<any[]>([]);
-    const [balance, setBalance] = useState(activeAccount?.balance || 0);
+    const [balance, setBalance] = useState(currentAccount?.data.balance || 0);
 
     // Subscribe to engine updates to get real-time positions logic
     useEffect(() => {
@@ -26,7 +26,7 @@ export const PortfolioMonitor: React.FC = () => {
         return unsubscribe;
     }, [core]);
 
-    if (!activeAccount) return null;
+    if (!currentAccount) return null;
 
     // Calculate dynamic stats based on real positions
     const unrealizedPnL = positions.reduce((sum, p) => sum + (p.pnl || 0), 0);

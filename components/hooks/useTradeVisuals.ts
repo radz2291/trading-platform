@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback, useRef } from 'react';
-import { IChartApi, ISeriesApi } from 'lightweight-charts';
+import { IChartApi, ISeriesApi, LineWidth } from 'lightweight-charts';
 import type { TradingEngineCore } from '../../services/engine/TradingEngineCore';
 
 interface UseTradeVisualsParams {
@@ -23,20 +23,9 @@ export const useTradeVisuals = ({
     const priceLinesMap = useRef<Map<string, any>>(new Map()); // Key -> IPriceLine
 
     useEffect(() => {
-        // Since we are using refs, we might need a way to know when they are ready.
-        // However, in the parent component structure, the chart is initialized in a useEffect.
-        // If we want this hook to run AFTER that, we might rely on 'core' updates or we need a signal.
-        // But usually, the pattern here implies we might need to poll or rely on parent re-rendering.
-        // Given existing architecture (Passive View), specific triggers like 'symbol' change might effectively wait?
-        // No.
-        // A common pattern with Lightweight Charts in React is to have a "isReady" state.
-
         const checkReady = () => chartRef.current && seriesRef.current && canvasRef.current && chartContainerRef.current;
 
-        if (!checkReady() || !core || !symbol) return; // Early exit if not ready. Dependencies will trigger retry? No.
-
-        // Critical: We depend on 'symbol' which changes. When symbol changes, usually chart is preserved but cleared?
-        // Actually TradingViewChart remounts logical components or just updates options?
+        if (!checkReady() || !core || !symbol) return;
 
         const chart = chartRef.current!;
         const series = seriesRef.current!;
@@ -105,7 +94,7 @@ export const useTradeVisuals = ({
                     line = series.createPriceLine({
                         price,
                         color,
-                        lineWidth,
+                        lineWidth: lineWidth as LineWidth,
                         lineStyle,
                         axisLabelVisible: true,
                         title,
@@ -211,8 +200,6 @@ export const useTradeVisuals = ({
             chart.timeScale().unsubscribeVisibleLogicalRangeChange(onScroll);
         };
 
-        // We add a 'tick' or some state to force re-evaluation if refs populate?
-        // Actually, in TradingViewChart, we might need a state 'isChartReady'.
     }, [core, symbol, /* refs implicitly stable */]);
 
 };
