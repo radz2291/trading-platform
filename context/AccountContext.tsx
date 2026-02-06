@@ -57,7 +57,9 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
                 // For now, let's construct a "Fresh" state manually.
                 balance: initialBalance,
                 equity: initialBalance,
+                initialBalance: initialBalance,
                 positions: [],
+
                 history: [],
                 pendingOrders: [],
                 watchlist: ['BTCUSDT', 'ETHUSDT', 'EURUSD'] // Defaults

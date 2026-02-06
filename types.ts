@@ -148,7 +148,9 @@ export interface SerializedEngineState {
   positions: Trade[];
   history: Trade[];
   pendingOrders: Order[];
+  initialBalance: number;
   watchlist: string[];
+
 }
 
 export interface Account {

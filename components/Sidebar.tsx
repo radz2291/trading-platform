@@ -9,6 +9,8 @@ import { useData } from '../context';
 import { MOCK_TRADING_STATS } from '../config/mocks';
 import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 
+import { AccountSelector } from './Trade/AccountSelector';
+
 const TradeExecutionPanel = React.lazy(() => import('./Trade/TradeExecutionPanel').then(module => ({ default: module.TradeExecutionPanel })));
 
 interface SidebarProps {
@@ -33,8 +35,8 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
     return (
         <div className="flex flex-col h-full overflow-hidden mica">
             {/* Sidebar Header */}
-            <div className="h-12 border-b border-white/5 flex items-center justify-between px-5 shrink-0 safe-pt">
-                {/* Header content removed per user request */}
+            <div className="h-12 border-b border-white/5 flex items-center shrink-0 safe-pt">
+                <AccountSelector />
             </div>
 
             {/* Tabbed Content Area */}
