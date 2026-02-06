@@ -36,8 +36,19 @@ self.onmessage = async (e: MessageEvent) => {
 
         try {
             console.log(`[Worker] Calculating ${id}...`);
+
+            // Inject Worker-side utils
+            const augmentedContext: CalculationContext = {
+                ...context,
+                utils: {
+                    sma: (d: number[], p: number) => [], // TODO: Implement real math lib here
+                    ema: (d: number[], p: number) => []
+                },
+                getData: () => [] // TODO: Implement data fetching via postMessage request (async)
+            };
+
             // Run the calculation
-            const result = plugin.calculate(context as CalculationContext);
+            const result = plugin.calculate(augmentedContext);
 
             // Send back result
             self.postMessage({ requestId, result });

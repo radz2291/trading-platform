@@ -65,7 +65,7 @@ export interface TradingStats {
   netProfit: number;
 }
 
-export type IndicatorType = 'SMA_20' | 'EMA_50' | 'EMA_200' | 'VWAP';
+export type IndicatorType = string;
 
 export type DrawingTool =
   | 'cursor'

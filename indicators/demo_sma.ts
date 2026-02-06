@@ -1,4 +1,4 @@
-import { IndicatorPlugin } from '../../types/Indicator';
+import { IndicatorPlugin } from '../types/Indicator';
 
 const DemoSMA: IndicatorPlugin = {
     metadata: {
@@ -15,14 +15,34 @@ const DemoSMA: IndicatorPlugin = {
     scope: 'symbol',
     calculate: (ctx) => {
         const period = ctx.inputs['period'] || 14;
-        // Mock calculation for v0.1 check
-        console.log(`[DemoSMA] Calculating with period ${period} on ${ctx.symbol}`);
+        const source = ctx.inputs['source'] || 'close';
 
-        // In v0.2/v0.3 this will actually use ctx.utils.sma() 
+        // Helper for simple SMA
+        const calculateSMA = (data: any[], count: number) => {
+            const result = [];
+            for (let i = 0; i < data.length; i++) {
+                if (i < count - 1) {
+                    // Not enough data
+                    // result.push({ time: data[i].time, value: NaN }); // Optional: explicit NaN or skip
+                    continue;
+                }
+
+                let sum = 0;
+                for (let j = 0; j < count; j++) {
+                    sum += data[i - j][source];
+                }
+                result.push({ time: data[i].time, value: sum / count });
+            }
+            return result;
+        };
+
+        const smaData = calculateSMA(ctx.mainSeries, period);
+
         return [{
             type: 'line',
             title: `SMA ${period}`,
-            series: []
+            color: '#2962FF',
+            series: smaData
         }];
     }
 };

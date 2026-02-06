@@ -10,6 +10,7 @@ import { useChartBehavior } from '../hooks/useChartBehavior';
 import { useTradeVisuals } from './hooks/useTradeVisuals';
 import { useChartInteractions } from './hooks/useChartInteractions';
 import { useChartSubscription } from './hooks/useChartSubscription';
+import { useChartIndicators } from './hooks/useChartIndicators';
 import { ChartViewState } from '../services/engine/TradingEngineCore';
 
 interface TradingViewChartProps {
@@ -211,7 +212,12 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     prevLastTimeRef
   });
 
-  // Indicators removed
+  // 5. Indicators Hook
+  useChartIndicators({
+    chartRef,
+    symbol,
+    timeframe
+  });
 
 
   return (

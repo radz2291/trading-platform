@@ -3,6 +3,7 @@ import { IndicatorRegistry } from '../../services/indicators/IndicatorRegistry';
 import { IndicatorEngine } from '../../services/indicators/IndicatorEngine';
 import { IndicatorMetadata } from '../../types/Indicator';
 import { SidebarSection } from '../ui/DataDisplay';
+import { useUI } from '../../context/UIContext';
 
 export const IndicatorSidebar: React.FC = () => {
     const [availableIndicators, setAvailableIndicators] = useState<IndicatorMetadata[]>([]);
@@ -11,23 +12,11 @@ export const IndicatorSidebar: React.FC = () => {
         setAvailableIndicators(IndicatorRegistry.getAvailableIndicators());
     }, []);
 
-    const handleSelectIndicator = async (id: string) => {
-        console.log(`[IndicatorSidebar] Requesting execution for: ${id}`);
+    const { toggleIndicator, state } = useUI();
+    const activeIndicators = state.activeIndicators;
 
-        try {
-            // Mock Context for V0.2 Verification
-            const mockContext: any = {
-                symbol: 'BTC-USD',
-                timeframe: '1h',
-                mainSeries: [], // Empty data for now
-                inputs: { period: 14 } // Default input
-            };
-
-            const result = await IndicatorEngine.runIndicator(id, mockContext);
-            console.log(`[IndicatorSidebar] Result received for ${id}:`, result);
-        } catch (e) {
-            console.error(`[IndicatorSidebar] Execution failed:`, e);
-        }
+    const handleSelectIndicator = (id: string) => {
+        toggleIndicator(id);
     };
 
     return (

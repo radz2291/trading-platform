@@ -38,7 +38,7 @@ class IndicatorEngineService {
         }
     }
 
-    public async runIndicator(id: string, context: CalculationContext): Promise<IndicatorResult> {
+    public async runIndicator(id: string, context: Omit<CalculationContext, 'utils' | 'getData'>): Promise<IndicatorResult> {
         if (!this.worker) {
             throw new Error('Worker not initialized');
         }
