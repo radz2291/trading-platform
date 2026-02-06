@@ -3,6 +3,7 @@ import { IChartApi, ISeriesApi, LineSeries, HistogramSeries } from 'lightweight-
 import { useEngine } from '../../context/EngineContext';
 import { useUI } from '../../context/UIContext';
 import { IndicatorEngine } from '../../services/indicators/IndicatorEngine';
+import { IndicatorRegistry } from '../../services/indicators/IndicatorRegistry';
 import { IndicatorResultItem } from '../../types/Indicator';
 
 interface UseChartIndicatorsProps {
@@ -59,9 +60,10 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                         existingSeries = [];
 
                         result.forEach(item => {
-                            // Determine if this indicator goes to a separate pane
-                            // For v0.4, we simple hardcode logic based on ID or type
-                            const pane = (id.includes('rsi') || id.includes('macd')) ? 1 : 0;
+                            // Determine pane from metadata
+                            const plugin = IndicatorRegistry.getPlugin(id);
+                            const defaultPane = plugin?.metadata.defaultPane || 'overlay';
+                            const pane = defaultPane === 'separate' ? 1 : 0;
 
                             if (item.type === 'line') {
                                 const series = chartRef.current!.addSeries(LineSeries, {
@@ -70,17 +72,26 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                                     lineWidth: 2,
                                     priceLineVisible: false,
                                     lastValueVisible: false,
-                                    pane,
+                                    // pane, // Try option first
                                 });
+                                // Explicitly move to pane to match User's working example preference
+                                if (pane > 0) {
+                                    // @ts-ignore - moveToPane is valid in runtime v5
+                                    series.moveToPane(pane);
+                                    // Also set price scale logic if needed, but defaults are usually fine for separate pane
+                                }
                                 existingSeries!.push(series);
                             } else if (item.type === 'histogram') {
                                 const series = chartRef.current!.addSeries(HistogramSeries, {
                                     color: item.color || '#26a69a',
                                     title: item.title || id,
                                     priceFormat: { type: 'volume' },
-                                    priceScaleId: pane === 1 ? 'right' : 'overlay',
-                                    pane,
+                                    // pane,
                                 });
+                                if (pane > 0) {
+                                    // @ts-ignore
+                                    series.moveToPane(pane);
+                                }
                                 existingSeries!.push(series);
                             }
                         });

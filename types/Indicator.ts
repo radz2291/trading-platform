@@ -22,6 +22,7 @@ export interface IndicatorMetadata {
     description: string;
     group: 'Trend' | 'Oscillator' | 'Volume' | 'System' | 'Overlay' | 'Custom';
     version: string;
+    defaultPane?: 'overlay' | 'separate'; // V0.4: Hint for UI where to render
 }
 
 /**

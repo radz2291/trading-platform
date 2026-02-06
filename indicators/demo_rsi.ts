@@ -6,7 +6,8 @@ const DemoRSI: IndicatorPlugin = {
         name: 'Demo RSI',
         description: 'Relative Strength Index',
         group: 'Oscillator',
-        version: '1.0.0'
+        version: '1.0.0',
+        defaultPane: 'separate'
     },
     inputSchema: [
         { id: 'period', label: 'Length', type: 'number', defaultValue: 14, min: 1, max: 100 },
