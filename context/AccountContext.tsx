@@ -142,6 +142,11 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     }, [core, currentAccount]);
 
     const deleteAccount = useCallback(async (id: number) => {
+        console.log('[AccountContext] Deleting account:', id);
+        if (!id) {
+            console.error('[AccountContext] Cannot delete account without ID');
+            return;
+        }
         await core.db.deleteAccount(id);
         if (currentAccount && currentAccount.id === id) {
             setCurrentAccount(null);

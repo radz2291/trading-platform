@@ -7,6 +7,7 @@ export const AccountSelector: React.FC = () => {
     // UI State
     const [isOpen, setIsOpen] = useState(false);
     const [mode, setMode] = useState<'select' | 'create'>('select');
+    const [deleteConfirmationId, setDeleteConfirmationId] = useState<number | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
     // Create Form State
@@ -19,6 +20,7 @@ export const AccountSelector: React.FC = () => {
             if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
                 setIsOpen(false);
                 setMode('select'); // Reset mode on close
+                setDeleteConfirmationId(null);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -38,10 +40,21 @@ export const AccountSelector: React.FC = () => {
         setIsOpen(false);
     };
 
-    const handleDelete = async (e: React.MouseEvent, id: number) => {
+    const confirmDelete = async (e: React.MouseEvent, id: number) => {
         e.stopPropagation();
-        if (confirm('Delete this account permanently?')) {
-            await deleteAccount(id);
+        await deleteAccount(id);
+        setDeleteConfirmationId(null);
+    };
+
+    const cancelDelete = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setDeleteConfirmationId(null);
+    };
+
+    const initiateDelete = (e: React.MouseEvent, id: number | undefined) => {
+        e.stopPropagation();
+        if (id) {
+            setDeleteConfirmationId(id);
         }
     };
 
@@ -79,8 +92,8 @@ export const AccountSelector: React.FC = () => {
                                         key={acc.id}
                                         onClick={() => handleSwitch(acc.id!)}
                                         className={`group flex items-center justify-between px-3 py-2 cursor-pointer border-l-2 transition-colors ${currentAccount?.id === acc.id
-                                                ? 'bg-[#2962ff]/10 border-[#2962ff]'
-                                                : 'border-transparent hover:bg-white/5'
+                                            ? 'bg-[#2962ff]/10 border-[#2962ff]'
+                                            : 'border-transparent hover:bg-white/5'
                                             }`}
                                     >
                                         <div className="flex flex-col overflow-hidden">
@@ -94,13 +107,34 @@ export const AccountSelector: React.FC = () => {
 
                                         {/* Actions */}
                                         {currentAccount?.id !== acc.id && (
-                                            <button
-                                                onClick={(e) => handleDelete(e, acc.id!)}
-                                                className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 text-white/20 hover:text-red-500 rounded transition-all"
-                                                title="Delete"
-                                            >
-                                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                            </button>
+                                            <div className="flex items-center">
+                                                {deleteConfirmationId === acc.id ? (
+                                                    <div className="flex items-center gap-1 bg-black/40 rounded p-0.5 animate-in fade-in slide-in-from-right-2 duration-200">
+                                                        <button
+                                                            onClick={(e) => confirmDelete(e, acc.id!)}
+                                                            className="p-1 text-green-400 hover:text-green-300 hover:bg-green-400/10 rounded transition-colors"
+                                                            title="Confirm Delete"
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
+                                                        </button>
+                                                        <button
+                                                            onClick={cancelDelete}
+                                                            className="p-1 text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded transition-colors"
+                                                            title="Cancel"
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        onClick={(e) => initiateDelete(e, acc.id)}
+                                                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 text-white/20 hover:text-red-500 rounded transition-all"
+                                                        title="Delete"
+                                                    >
+                                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                                    </button>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
                                 ))}
