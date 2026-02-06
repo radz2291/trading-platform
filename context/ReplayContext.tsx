@@ -86,17 +86,10 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Hydration Sync
     useEffect(() => {
         if (dataState.currentSymbol) {
-            core.initialize([dataState.currentSymbol], dataState.currentTimeframe)
-                .then(() => {
-                    // If we just entered or switched symbol, align time to latest 
-                    // (unless specifically seeking)
-                    if (state.currentTime === 0) {
-                        const boundaries = core.getBoundaries(dataState.currentSymbol);
-                        if (boundaries.latest) {
-                            core.tick(boundaries.latest);
-                        }
-                    }
-                });
+            core.initialize([dataState.currentSymbol], dataState.currentTimeframe);
+            // PERSISTENCE FIX: We no longer forcibly jump to 'latest' here.
+            // The engine's time is set by restoreState (from AccountContext) 
+            // or by default startup. Forcing it here resets backtest positions.
         }
     }, [core, dataState.currentSymbol, dataState.currentTimeframe]);
 

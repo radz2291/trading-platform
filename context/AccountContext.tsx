@@ -29,22 +29,16 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     // Load list on mount
     useEffect(() => {
-        refreshAccounts(true);
+        refreshAccounts();
     }, [core]);
 
-    const refreshAccounts = async (autoInit: boolean = false) => {
+    const refreshAccounts = async () => {
         const list = await core.db.getAllAccounts();
         const sorted = list.sort((a, b) => a.name.localeCompare(b.name));
         setAccounts(sorted);
 
-        // Auto-initialize if no account active AND requested
-        if (autoInit && !accountRef.current && list.length > 0) {
-            // Load the most recently used (first in list due to sort in DB service)
-            loadAccount(list[0].id!);
-        } else if (autoInit && list.length === 0) {
-            // Create default guest account
-            await createAccount('Default Session', 100000);
-        }
+        // GUEST MODE: We no longer auto-initialize accounts on mount. 
+        // User must explicitly select a session to "log in".
     };
 
     const createAccount = useCallback(async (name: string, initialBalance: number) => {
@@ -124,11 +118,10 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
             };
 
             await core.db.saveAccount(updatedAccount);
-            // Don't trigger re-render of currentAccount if only data changed deeply
-            // or maybe we should to update 'updatedAt' UI?
-            // For performance, maybe skip setCurrentAccount here or throttle it.
-            // But we def need to update the list.
-            await refreshAccounts(); // Refresh list to show updated time
+
+            // Proactively update state so the Context is fresh and save-on-unload doesn't use old refs
+            setCurrentAccount(updatedAccount);
+            await refreshAccounts();
         } catch (err) {
             console.error('Auto-save failed:', err);
         }
@@ -165,7 +158,18 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
 
 
     // --- Auto-Save Mechanism ---
-    useAccountPersistence(saveSession, 1000 * 30); // 30 seconds
+    useAccountPersistence(saveSession, 1000 * 10); // 10 seconds (more aggressive for testing/refresh)
+
+    // Save-on-Unload (Final fallback for refreshes)
+    useEffect(() => {
+        const handleUnload = () => {
+            // Note: browser might ignore async DB calls here, 
+            // but we try anyway. Modern browsers often allow it if fast.
+            saveSessionInternal();
+        };
+        window.addEventListener('beforeunload', handleUnload);
+        return () => window.removeEventListener('beforeunload', handleUnload);
+    }, [core]);
 
     const value = {
         currentAccount,

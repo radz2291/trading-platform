@@ -6,7 +6,7 @@ import { PortfolioEngine, PortfolioState } from './PortfolioEngine';
 import { DataInventoryEngine, DataInventoryState } from './DataInventoryEngine';
 import { MaintenanceEngine } from './MaintenanceEngine';
 import { SyncManager } from '../SyncManager';
-import { Candle, Trade, TradeStatus, Timeframe } from '../../types';
+import { Candle, Trade, TradeStatus, Timeframe, SerializedEngineState } from '../../types';
 import { AraDatabase } from '../DatabaseService';
 import { ChartSettings } from '../SettingsService';
 
@@ -18,8 +18,6 @@ export interface EngineState {
     watchlist: string[];
     dataInventory: DataInventoryState;
 }
-
-import { SerializedEngineState, TradeStatus } from '../../types';
 
 export interface ChartViewState {
     timeRange: { from: number, to: number } | null;
@@ -130,7 +128,19 @@ export class TradingEngineCore {
         this.watchlist = Array.from(new Set([...this.watchlist, ...watchlist]));
 
         if (watchlist.length > 0) {
-            this.setMasterSymbol(watchlist[0]);
+            const symbol = watchlist[0];
+            this.setMasterSymbol(symbol);
+
+            // GUEST MODE / INITIALIZATION FIX:
+            // If the engine time is currently 0 (cold start), align it to the 
+            // latest available market data for the master symbol.
+            if (this.timeEngine.getTime() === 0) {
+                const latest = this.marketEngine.getLatestAvailableTime(symbol);
+                if (latest) {
+                    console.log(`[TradingEngineCore] Initializing Guest clock to ${latest}`);
+                    this.timeEngine.setTime(latest);
+                }
+            }
         }
     }
 
@@ -422,6 +432,7 @@ export class TradingEngineCore {
         return {
             balance: portfolio.balance,
             equity: portfolio.equity,
+            initialBalance: (portfolio as any).initialBalance || portfolio.balance,
             positions: portfolio.positions || [],
             history: portfolio.history || [],
             currentLogicTime: this.timeEngine.getTime(),
