@@ -49,7 +49,7 @@ export const ReplayProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentTimeframe: '1m',
         isPlaying: false,
         speed: persistedSettings.speed,
-        skipGaps: persistedSettings.skipGaps,
+        skipGaps: persistedSettings.skipGaps ?? true,
         isSelectBarMode: false,
         visibleData: []
     });

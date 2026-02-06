@@ -1,10 +1,11 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { loadWidgetPosition, saveWidgetPosition } from '../services/SettingsService';
 
 export interface ChartWidgetProps {
     id: string;
     children: React.ReactNode;
-    initialPos?: { x: number; y: number } | 'left-center' | 'top-center';
+    initialPos?: { x: number; y: number } | 'left-center' | 'top-center' | 'bottom-center';
 }
 
 export const ChartWidget: React.FC<ChartWidgetProps> = ({ children, id, initialPos }) => {
@@ -12,10 +13,18 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ children, id, initialP
     const [pos, setPos] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
 
-    // 2. Resolve Initial Position once on mount (or if layout changes significantly)
+    // 2. Resolve Initial Position
     const isInitialized = useRef(false);
     useEffect(() => {
         if (isInitialized.current) return;
+
+        // Try to load persisted position first
+        const savedPos = loadWidgetPosition(id);
+        if (savedPos) {
+            setPos(savedPos);
+            isInitialized.current = true;
+            return;
+        }
 
         let x = 20;
         let y = 20;
@@ -30,26 +39,21 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ children, id, initialP
             } else if (initialPos === 'top-center') {
                 x = window.innerWidth / 2 - 150; // Approx center
                 y = 20;
+            } else if (initialPos === 'bottom-center') {
+                x = window.innerWidth / 2 - 150; // Approx center
+                y = window.innerHeight - 100; // Bottom with padding
             }
         }
 
         setPos({ x, y });
         isInitialized.current = true;
-    }, [initialPos]);
+    }, [initialPos, id]);
 
     // 3. Drag Logic
     const dragStartPos = useRef({ x: 0, y: 0 });
     const widgetRef = useRef<HTMLDivElement>(null);
 
     const handleStartDrag = (e: React.MouseEvent | React.TouchEvent) => {
-        // Only allow dragging from direct children? 
-        // Or assume the child has a "handle" class? 
-        // For now, let's make the whole widget draggable if user grabs it, 
-        // BUT we need to prevent drag when clicking buttons.
-        // Better strategy: The child component should have a "cursor-move" area.
-        // But since we want "Universal Window Management", the Container should handle it.
-        // Let's rely on event bubbling -> if target is a button, don't drag.
-
         const target = e.target as HTMLElement;
         if (target.tagName === 'BUTTON' || target.closest('button')) return;
 
@@ -72,12 +76,10 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ children, id, initialP
         let nextX = clientX - dragStartPos.current.x;
         let nextY = clientY - dragStartPos.current.y;
 
-        // Bounds (keep somewhat on screen)
         const padding = 10;
         const width = widgetRef.current?.offsetWidth || 100;
         const height = widgetRef.current?.offsetHeight || 100;
 
-        // Simple Viewport Bounding
         nextX = Math.max(padding, Math.min(nextX, window.innerWidth - width - padding));
         nextY = Math.max(padding, Math.min(nextY, window.innerHeight - height - padding));
 
@@ -86,27 +88,43 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ children, id, initialP
 
     const handleEndDrag = useCallback(() => {
         setIsDragging(false);
+        // Persist position on drag end
+        // We use the 'pos' from state? No, 'pos' inside this callback might be stale closure if we don't depend on it.
+        // Actually, handleDrag updates 'pos'. But handleEndDrag doesn't know the final 'pos' unless we track it or use a ref.
+        // Wait, 'pos' is state. We need to save the *latest* pos.
+        // Best way: use a ref to track current pos specifically for saving, OR just trust that setPos has updated it?
+        // Actually, the cleanest way is often to save inside an effect that triggers on dragging stop, OR update the persistence in handleDrag (too frequent).
+        // Let's use a ref `currentPosRef` that updates in handleDrag, then save that.
     }, []);
+
+    // Ref to track latest position for saving without closure staleness
+    const currentPosRef = useRef(pos);
+    useEffect(() => { currentPosRef.current = pos; }, [pos]);
+
+    const handleEndDragWithSave = useCallback(() => {
+        setIsDragging(false);
+        saveWidgetPosition(id, currentPosRef.current);
+    }, [id]);
 
     useEffect(() => {
         if (isDragging) {
             window.addEventListener('mousemove', handleDrag);
-            window.addEventListener('mouseup', handleEndDrag);
+            window.addEventListener('mouseup', handleEndDragWithSave);
             window.addEventListener('touchmove', handleDrag);
-            window.addEventListener('touchend', handleEndDrag);
+            window.addEventListener('touchend', handleEndDragWithSave);
         } else {
             window.removeEventListener('mousemove', handleDrag);
-            window.removeEventListener('mouseup', handleEndDrag);
+            window.removeEventListener('mouseup', handleEndDragWithSave);
             window.removeEventListener('touchmove', handleDrag);
-            window.removeEventListener('touchend', handleEndDrag);
+            window.removeEventListener('touchend', handleEndDragWithSave);
         }
         return () => {
             window.removeEventListener('mousemove', handleDrag);
-            window.removeEventListener('mouseup', handleEndDrag);
+            window.removeEventListener('mouseup', handleEndDragWithSave);
             window.removeEventListener('touchmove', handleDrag);
-            window.removeEventListener('touchend', handleEndDrag);
+            window.removeEventListener('touchend', handleEndDragWithSave);
         };
-    }, [isDragging, handleDrag, handleEndDrag]);
+    }, [isDragging, handleDrag, handleEndDragWithSave]);
 
     // 4. Responsive Auto-Dock (Simple)
     useEffect(() => {

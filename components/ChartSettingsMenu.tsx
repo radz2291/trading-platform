@@ -38,7 +38,7 @@ export const ChartSettingsMenu: React.FC<{
     isOpen: boolean;
     onClose: () => void;
 }> = ({ isOpen, onClose }) => {
-    const { state: uiState, updateChartSettings } = useUI();
+    const { state: uiState, updateChartSettings, setFollowMode } = useUI();
 
     if (!isOpen) return null;
 
@@ -54,6 +54,25 @@ export const ChartSettingsMenu: React.FC<{
             </div>
 
             <div className="px-1 flex flex-col gap-0.5">
+                {/* Auto Scroll Toggle */}
+                <div className="px-3 py-2">
+                    <div className="text-[10px] text-white/30 uppercase font-bold mb-2">Navigation</div>
+                    <div className="grid grid-cols-2 gap-1 bg-black/20 rounded-lg p-1 border border-white/5">
+                        <button
+                            onClick={() => setFollowMode(true)}
+                            className={`px-2 py-1.5 rounded text-[9px] font-bold transition-all ${uiState.followMode ? 'bg-[#C1B4FF] text-black shadow-lg shadow-[#C1B4FF]/20' : 'text-white/40 hover:text-white/60'}`}
+                        >
+                            Auto Scroll
+                        </button>
+                        <button
+                            onClick={() => setFollowMode(false)}
+                            className={`px-2 py-1.5 rounded text-[9px] font-bold transition-all ${!uiState.followMode ? 'bg-[#C1B4FF] text-black shadow-lg shadow-[#C1B4FF]/20' : 'text-white/40 hover:text-white/60'}`}
+                        >
+                            Manual
+                        </button>
+                    </div>
+                </div>
+
                 {/* Timeframe Strategy */}
                 <div className="px-3 py-2">
                     <div className="text-[10px] text-white/30 uppercase font-bold mb-2">Switch Strategy</div>

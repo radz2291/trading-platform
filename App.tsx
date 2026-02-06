@@ -51,7 +51,7 @@ const AppContent: React.FC = () => {
                   </ChartWidget>
                 )}
 
-                <ChartWidget id="replay-toolbar" initialPos="top-center">
+                <ChartWidget id="replay-toolbar" initialPos="bottom-center">
                   <ReplayToolbar />
                 </ChartWidget>
               </ChartWorkspace>

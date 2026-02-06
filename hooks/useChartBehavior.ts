@@ -18,28 +18,7 @@ export const useChartBehavior = (
     const { state: replayState } = useReplay();
     const { core } = useEngine();
 
-    // 1. Manual Navigation Guard (Follow Mode)
-    useEffect(() => {
-        if (!chartRef.current) return;
-        const timeScale = chartRef.current.timeScale();
-
-        const headGuard = () => {
-            if (!uiState.followMode || !candlestickSeriesRef.current) return;
-
-            const range = timeScale.getVisibleLogicalRange();
-            if (!range) return;
-
-            // The 'head' in logical coordinates is the index of the last bar.
-            const lastIndex = prevDataLengthRef.current - 1;
-
-            if (range.to < lastIndex - 3) {
-                setFollowMode(false);
-            }
-        };
-
-        timeScale.subscribeVisibleLogicalRangeChange(headGuard);
-        return () => timeScale.unsubscribeVisibleLogicalRangeChange(headGuard);
-    }, [uiState.followMode, setFollowMode, prevDataLengthRef]);
+    // 1. Manual Navigation Guard REMOVED - User explicitly toggles Live/Manual mode.
 
     // 2. Overlay Messages Calculation
     const overlayMessages = useMemo<ChartOverlayMessage[]>(() => {
@@ -73,14 +52,7 @@ export const useChartBehavior = (
             }
         }
 
-        if (!uiState.followMode) {
-            msgs.push({
-                type: 'interactive',
-                text: 'Manual Navigation',
-                actionLabel: 'Resume',
-                onAction: () => setFollowMode(true)
-            });
-        }
+        // "Manual Navigation" / "Resume" message REMOVED.
 
         return msgs;
     }, [symbol, replayState.isReplayMode, timeframe, replayState.currentTime, uiState.followMode, setFollowMode, prevLastTimeRef, replayState.isPlaying, core, core.getDataLength(symbol, timeframe)]);

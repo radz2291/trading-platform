@@ -65,6 +65,24 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
       }
     });
 
+    // Apply specific options for cursor
+    if (uiState.pickingPriceFor) {
+      chart.applyOptions({
+        crosshair: {
+          vertLine: { style: 0 }, // Solid line for picker
+          horzLine: { style: 0 },
+        },
+        localization: {
+          priceFormatter: (p: number) => p.toFixed(uiState.chartSettings.pricePrecision)
+        }
+      });
+      // We can't easily change the system cursor for the canvas via API, 
+      // but we can toggle a class on the container.
+      container.style.cursor = 'crosshair';
+    } else {
+      container.style.cursor = 'default';
+    }
+
     const candlestickSeries = chart.addCandlestickSeries({
       upColor: theme.chart.candles.upColor,
       downColor: theme.chart.candles.downColor,
@@ -246,6 +264,12 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     });
   }, [uiState.chartSettings]);
 
+  // Handle Cursor Style for Price Picking
+  useEffect(() => {
+    if (!chartContainerRef.current) return;
+    chartContainerRef.current.style.cursor = uiState.pickingPriceFor ? 'crosshair' : 'default';
+  }, [uiState.pickingPriceFor]);
+
   // Update Data based on Replay State
   useEffect(() => {
     // Use Core Accessor instead of Array.length
@@ -305,7 +329,8 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
     prevSymbolRef.current = symbol;
     prevTfRef.current = currentTf;
 
-    // Follow Mode
+    // Follow Mode - Strict Snapping
+    // If Live Mode is ON, we force the chart to the latest bar.
     if (uiState.followMode) {
       chartRef.current?.timeScale().scrollToPosition(0, false);
     }

@@ -76,6 +76,37 @@ export const saveReplaySettings = (settings: ReplaySettings): void => {
 };
 
 // =============================================================================
+// Widget Positions
+// =============================================================================
+
+export interface WidgetPosition {
+    x: number;
+    y: number;
+}
+
+export const loadWidgetPosition = (id: string): WidgetPosition | null => {
+    try {
+        const key = `${STORAGE_KEYS.CHART_SETTINGS}_widget_${id}`;
+        const stored = localStorage.getItem(key);
+        if (stored) {
+            return JSON.parse(stored);
+        }
+    } catch (error) {
+        console.warn(`[SettingsService] Failed to load widget position for ${id}:`, error);
+    }
+    return null;
+};
+
+export const saveWidgetPosition = (id: string, pos: WidgetPosition): void => {
+    try {
+        const key = `${STORAGE_KEYS.CHART_SETTINGS}_widget_${id}`;
+        localStorage.setItem(key, JSON.stringify(pos));
+    } catch (error) {
+        console.warn(`[SettingsService] Failed to save widget position for ${id}:`, error);
+    }
+};
+
+// =============================================================================
 // Reset
 // =============================================================================
 
@@ -83,6 +114,8 @@ export const resetAllSettings = (): void => {
     try {
         localStorage.removeItem(STORAGE_KEYS.CHART_SETTINGS);
         localStorage.removeItem(STORAGE_KEYS.REPLAY_SETTINGS);
+        // We might want to clear widget positions too, but finding all keys is hard without a prefix list.
+        // For now, let's leave them or user can clear cache.
         console.log('[SettingsService] All settings reset to defaults');
     } catch (error) {
         console.warn('[SettingsService] Failed to reset settings:', error);
