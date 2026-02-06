@@ -33,7 +33,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     const refreshAccounts = async (autoInit: boolean = false) => {
         const list = await core.db.getAllAccounts();
-        setAccounts(list);
+        const sorted = list.sort((a, b) => a.name.localeCompare(b.name));
+        setAccounts(sorted);
 
         // Auto-initialize if no account active AND requested
         if (autoInit && !accountRef.current && list.length > 0) {
@@ -48,6 +49,11 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     const createAccount = useCallback(async (name: string, initialBalance: number) => {
         setIsLoading(true);
         try {
+            // 0. Save current session before switching to new one
+            if (accountRef.current) {
+                await saveSessionInternal();
+            }
+
             // 1. Create default state
             // We use the engine's current state as a template or create a fresh one?
             // "Create New" implies fresh state.
@@ -88,8 +94,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     const loadAccount = useCallback(async (id: number) => {
         setIsLoading(true);
         try {
-            // 1. Save current if exists? 
-            // Optional: Auto-save current before switching.
+            // Save current session progress before switching to a new one
             if (accountRef.current) {
                 await saveSessionInternal();
             }
@@ -157,6 +162,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
         await refreshAccounts();
     }, [core, currentAccount]);
 
+
     // --- Auto-Save Mechanism ---
     useEffect(() => {
         const interval = setInterval(() => {
@@ -166,7 +172,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
         }, 1000 * 30); // 30 seconds
 
         return () => clearInterval(interval);
-    }, [core]); // Dependency on core is stable
+    }, [core]);
 
     const value = {
         currentAccount,

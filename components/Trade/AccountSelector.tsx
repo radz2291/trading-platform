@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAccount } from '../../context';
+import { useAccount, useEngine } from '../../context';
 
 export const AccountSelector: React.FC = () => {
     const { accounts, currentAccount, loadAccount, createAccount, deleteAccount } = useAccount();
@@ -14,6 +14,23 @@ export const AccountSelector: React.FC = () => {
     // Create Form State
     const [newName, setNewName] = useState('');
     const [initialBalance, setInitialBalance] = useState<string>('100000');
+
+    // LIVE BALANCE TRACKING (Active Account Only)
+    const { core } = useEngine();
+    const [liveBalance, setLiveBalance] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (!currentAccount) return;
+        setLiveBalance(currentAccount.data.balance);
+
+        const updateLive = () => {
+            const state = core.getState();
+            setLiveBalance(state.portfolio.balance);
+        };
+
+        const unsubscribe = core.subscribe(updateLive);
+        return unsubscribe;
+    }, [currentAccount, core]);
 
     // Focus management for sequential creation
     useEffect(() => {
@@ -194,8 +211,9 @@ export const AccountSelector: React.FC = () => {
                                             {acc.name}
                                         </span>
                                         <span className={`text-[10px] font-mono shrink-0 transition-opacity ${pnlColor}`}>
-                                            ${acc.data.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            ${(currentAccount?.id === acc.id && liveBalance !== null ? liveBalance : acc.data.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </span>
+
                                     </div>
                                 </div>
                             );

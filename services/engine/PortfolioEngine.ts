@@ -111,24 +111,30 @@ export class PortfolioEngine {
 
     // Deprecated/Modified for compatibility - Logic moved to getSnapshot
     getState(): PortfolioState {
-        // Return current snapshot state (at end of history) or just raw dump
-        // For compatibility, we'll return a snapshot at 'Infinity' effectively
-        // but since we need 'time', we can't easily do that without time context.
-        // Actually, let's just return the masterTrades as 'positions' for serialization purposes
-        // and initialBalance as balance. 
-        // WARNING: This is now distinct from the 'Live View' state.
+        // Return a snapshot at "Infinity" to get the current realized balance
+        const snapshot = this.getSnapshot(Number.MAX_SAFE_INTEGER);
         return {
-            balance: this.initialBalance,
-            equity: this.initialBalance,
+            balance: snapshot.balance,
+            equity: snapshot.equity,
             positions: this.masterTrades,
             history: []
         };
     }
 
     setState(state: PortfolioState): void {
-        this.initialBalance = state.balance;
-        // Restore masterTrades from positions + history
-        if (state.positions) this.masterTrades = [...state.positions, ...(state.history || [])];
+        this.masterTrades = state.positions || [];
+
+        // CRITICAL: We need to calculate the original "t=0" balance 
+        // by subtracting all realized profit from the currently stored balance.
+        // This allows the time-travel getSnapshot() to work correctly.
+        let totalRealizedProfit = 0;
+        for (const trade of this.masterTrades) {
+            if (trade.status === TradeStatus.CLOSED) {
+                totalRealizedProfit += (trade.pnl || 0);
+            }
+        }
+
+        this.initialBalance = state.balance - totalRealizedProfit;
     }
 
     /**
