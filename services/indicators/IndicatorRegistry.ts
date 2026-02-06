@@ -1,50 +1,36 @@
 import { IndicatorMetadata, IndicatorPlugin } from '../../types/Indicator';
 
-// For Version 0.1, we might not be able to import 'demo_sma.ts' dynamically easily without the full vite setup 
-// or maybe we can? 
-// Let's rely on a hardcoded "Mock Registry" for v0.1 as per the plan.
-
 class IndicatorRegistryService {
     private plugins: Map<string, IndicatorPlugin> = new Map();
+    private modules: Record<string, () => Promise<any>> = {};
 
     constructor() {
-        this.initializeMock();
+        this.initialize();
     }
 
-    private initializeMock() {
-        // Mock Data for v0.1 UI Verification
-        const mockSMA: IndicatorPlugin = {
-            metadata: {
-                id: 'demo-sma',
-                name: 'Demo SMA',
-                description: 'A v0.1 Mock Indicator',
-                group: 'Trend',
-                version: '0.1.0'
-            },
-            inputSchema: [
-                { id: 'period', label: 'Period', type: 'number', defaultValue: 14 }
-            ],
-            scope: 'symbol',
-            calculate: () => []
-        };
+    private async initialize() {
+        // Dynamic import using Vite's glob feature
+        // relative path from this file (services/indicators) to indicators root
+        this.modules = import.meta.glob('../../indicators/*.ts');
 
-        const mockRSI: IndicatorPlugin = {
-            metadata: {
-                id: 'demo-rsi',
-                name: 'Demo RSI',
-                description: 'Another v0.1 Mock',
-                group: 'Oscillator',
-                version: '0.1.0'
-            },
-            inputSchema: [
-                { id: 'length', label: 'Length', type: 'number', defaultValue: 14 }
-            ],
-            scope: 'symbol',
-            calculate: () => []
-        };
+        console.log(`[IndicatorRegistry] Found ${Object.keys(this.modules).length} plugins.`);
 
-        this.register(mockSMA);
-        this.register(mockRSI);
+        for (const path in this.modules) {
+            try {
+                // Eager load for now to get metadata. 
+                // Optimization: In real app, we might want to separate metadata to a JSON to avoid loading code.
+                const mod = await this.modules[path]() as { default: IndicatorPlugin };
+                const plugin = mod.default;
+
+                if (plugin && plugin.metadata) {
+                    this.register(plugin);
+                } else {
+                    console.warn(`[IndicatorRegistry] Invalid plugin at ${path}`);
+                }
+            } catch (e) {
+                console.error(`[IndicatorRegistry] Failed to load ${path}`, e);
+            }
+        }
     }
 
     public register(plugin: IndicatorPlugin) {
@@ -62,3 +48,4 @@ class IndicatorRegistryService {
 }
 
 export const IndicatorRegistry = new IndicatorRegistryService();
+
