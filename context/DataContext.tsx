@@ -28,6 +28,7 @@ interface DataContextType {
     clearData: (symbol?: string) => Promise<void>;
     purgeOrphanedData: (watchlist: string[]) => Promise<void>;
     loadAssets: () => Promise<Asset[]>;
+    exportData: () => Promise<void>;
 }
 
 // =============================================================================
@@ -163,6 +164,53 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
     }, [core]);
 
+    const exportData = useCallback(async () => {
+        try {
+            console.log('[DataContext] Starting data export...');
+            const data = await core.db.exportAllData();
+
+            // @ts-ignore
+            const JSZip = (await import('jszip')).default;
+            const zip = new JSZip();
+
+            // data: Record<string, Record<string, Candle[]>>
+            for (const [symbol, timeframes] of Object.entries(data)) {
+                for (const [tf, candles] of Object.entries(timeframes)) {
+                    // Convert to desired format: Unix Milliseconds
+                    const formattedCandles = candles.map(c => ({
+                        time: c.time < 10000000000 ? c.time * 1000 : c.time, // Heuristic: valid till year 2286
+                        open: c.open,
+                        high: c.high,
+                        low: c.low,
+                        close: c.close,
+                        volume: c.volume
+                    }));
+
+                    // Sanitize filename
+                    const safeSymbol = symbol.replace(/[^a-zA-Z0-9-]/g, '');
+                    const filename = `${safeSymbol}_${tf}.json`;
+
+                    zip.file(filename, JSON.stringify(formattedCandles, null, 2));
+                }
+            }
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            const url = window.URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `market-data-export-${new Date().toISOString().slice(0, 10)}.zip`;
+            document.body.appendChild(a);
+            a.click();
+
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+            console.log('[DataContext] Data export complete.');
+        } catch (error) {
+            console.error('[DataContext] Failed to export data:', error);
+        }
+    }, [core]);
+
     const setSymbol = useCallback((currentSymbol: string) => {
         setState(prev => {
             saveSessionState(currentSymbol, prev.currentTimeframe);
@@ -239,7 +287,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         clearData,
         purgeOrphanedData,
         loadAssets,
-    }), [state, setSymbol, setTimeframe, setChartLimit, loadHistory, downloadData, clearData, purgeOrphanedData, loadAssets]);
+        exportData
+    }), [state, setSymbol, setTimeframe, setChartLimit, loadHistory, downloadData, clearData, purgeOrphanedData, loadAssets, exportData]);
 
     return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };

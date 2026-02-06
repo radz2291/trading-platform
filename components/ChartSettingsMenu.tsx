@@ -1,5 +1,38 @@
 import React from 'react';
-import { useUI } from '../context';
+import { useUI, useData } from '../context';
+
+const DataExportButton: React.FC = () => {
+    const { exportData } = useData();
+    const [isExporting, setIsExporting] = React.useState(false);
+
+    const handleExport = async () => {
+        setIsExporting(true);
+        try {
+            await exportData();
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
+    return (
+        <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded bg-white/5 hover:bg-white/10 border border-white/5 transition-all group disabled:opacity-50"
+        >
+            {isExporting ? (
+                <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+                <svg className="w-3 h-3 text-white/40 group-hover:text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+            )}
+            <span className="text-[10px] font-bold text-white/70 group-hover:text-white">
+                {isExporting ? 'Exporting...' : 'Export All Data'}
+            </span>
+        </button>
+    );
+};
 
 export const ChartSettingsMenu: React.FC<{
     isOpen: boolean;
@@ -80,6 +113,15 @@ export const ChartSettingsMenu: React.FC<{
                     </>
                 )}
             </div>
+
+            <div className="h-[1px] bg-white/5 mx-3 my-1" />
+
+            {/* Data Management */}
+            <div className="px-3 py-2">
+                <div className="text-[10px] text-white/30 uppercase font-bold mb-2">Data Management</div>
+                <DataExportButton />
+            </div>
+
 
             <div className="mt-2 px-4 pt-2 border-t border-white/5 flex flex-col gap-1">
                 <div className="text-[9px] text-white/20 italic italic-none leading-tight font-medium">

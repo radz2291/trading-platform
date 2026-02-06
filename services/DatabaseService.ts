@@ -178,6 +178,40 @@ export class AraDatabase extends Dexie {
 
         return orphaned;
     }
+    async exportAllData(): Promise<Record<string, Record<string, Candle[]>>> {
+        const allCandles = await this.candles.toArray();
+        const exportData: Record<string, Record<string, Candle[]>> = {};
+
+        for (const c of allCandles) {
+            if (!exportData[c.symbol]) {
+                exportData[c.symbol] = {};
+            }
+            if (!exportData[c.symbol][c.timeframe]) {
+                exportData[c.symbol][c.timeframe] = [];
+            }
+
+            // Reconstruct clean Candle object (exclude internal ID)
+            const candle: Candle = {
+                time: c.time,
+                open: c.open,
+                high: c.high,
+                low: c.low,
+                close: c.close,
+                volume: c.volume
+            };
+
+            exportData[c.symbol][c.timeframe].push(candle);
+        }
+
+        // Sort all arrays by time
+        for (const symbol in exportData) {
+            for (const tf in exportData[symbol]) {
+                exportData[symbol][tf].sort((a, b) => a.time - b.time);
+            }
+        }
+
+        return exportData;
+    }
 }
 
 // No global instance. Use Factory Pattern to manage lifecycle.
