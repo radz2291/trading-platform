@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAccount, useEngine } from '../../context';
+import { useAccount } from '../../context';
+import { useAccountSync } from '../../hooks/useAccountSync';
+import { AccountListItem } from './AccountSelector/AccountListItem';
 
 export const AccountSelector: React.FC = () => {
     const { accounts, currentAccount, loadAccount, createAccount, deleteAccount } = useAccount();
@@ -16,21 +18,7 @@ export const AccountSelector: React.FC = () => {
     const [initialBalance, setInitialBalance] = useState<string>('100000');
 
     // LIVE BALANCE TRACKING (Active Account Only)
-    const { core } = useEngine();
-    const [liveBalance, setLiveBalance] = useState<number | null>(null);
-
-    useEffect(() => {
-        if (!currentAccount) return;
-        setLiveBalance(currentAccount.data.balance);
-
-        const updateLive = () => {
-            const state = core.getState();
-            setLiveBalance(state.portfolio.balance);
-        };
-
-        const unsubscribe = core.subscribe(updateLive);
-        return unsubscribe;
-    }, [currentAccount, core]);
+    const liveBalance = useAccountSync(currentAccount);
 
     // Focus management for sequential creation
     useEffect(() => {
@@ -193,31 +181,15 @@ export const AccountSelector: React.FC = () => {
             {isOpen && (
                 <div className="absolute top-[calc(100%+4px)] left-5 right-5 bg-[#0c0c0c] border border-white/10 shadow-[0_15px_50px_rgba(0,0,0,0.9)] rounded-sm z-[100] overflow-hidden">
                     <div className="max-h-[350px] overflow-y-auto custom-scrollbar p-1">
-                        {accounts.map(acc => {
-                            const balance = acc.data.balance;
-                            const pnlColor = balance > 0.01 ? 'text-[#10b981]' /* Green */ : balance < -0.01 ? 'text-[#ef4444]' /* Red */ : 'text-white/40';
-
-                            return (
-                                <div
-                                    key={acc.id}
-                                    onClick={() => handleSwitch(acc.id!)}
-                                    className={`group flex items-center px-4 py-2 cursor-pointer rounded-sm mb-0.5 transition-all ${currentAccount?.id === acc.id
-                                        ? 'bg-white/5 border-l-2 border-[#C1B4FF]'
-                                        : 'hover:bg-white/[0.03] border-l-2 border-transparent'
-                                        }`}
-                                >
-                                    <div className="flex items-baseline justify-between w-full gap-4 overflow-hidden pr-2">
-                                        <span className={`text-[11px] font-bold truncate tracking-tight uppercase ${currentAccount?.id === acc.id ? 'text-white' : 'text-white/40 group-hover:text-white/80'}`}>
-                                            {acc.name}
-                                        </span>
-                                        <span className={`text-[10px] font-mono shrink-0 transition-opacity ${pnlColor}`}>
-                                            ${(currentAccount?.id === acc.id && liveBalance !== null ? liveBalance : acc.data.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        </span>
-
-                                    </div>
-                                </div>
-                            );
-                        })}
+                        {accounts.map(acc => (
+                            <AccountListItem
+                                key={acc.id}
+                                account={acc}
+                                isActive={currentAccount?.id === acc.id}
+                                onSelect={handleSwitch}
+                            // Note: AccountListItem handles its own styling and balance formatting
+                            />
+                        ))}
                     </div>
                 </div>
             )}

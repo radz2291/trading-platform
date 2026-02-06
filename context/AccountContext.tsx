@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
 import { Account } from '../types';
 import { useEngine } from './EngineContext';
+import { useAccountPersistence } from '../hooks/useAccountPersistence';
 
 interface AccountContextType {
     currentAccount: Account | null;
@@ -164,15 +165,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
 
 
     // --- Auto-Save Mechanism ---
-    useEffect(() => {
-        const interval = setInterval(() => {
-            if (accountRef.current) {
-                saveSessionInternal();
-            }
-        }, 1000 * 30); // 30 seconds
-
-        return () => clearInterval(interval);
-    }, [core]);
+    useAccountPersistence(saveSession, 1000 * 30); // 30 seconds
 
     const value = {
         currentAccount,
