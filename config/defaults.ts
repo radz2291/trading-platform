@@ -35,6 +35,7 @@ export const DEFAULT_CHART_SETTINGS = {
     timeframeStrategy: 'maintain-range' as const,
     pricePrecision: 5,
     anchorPoint: 'center' as const,
+    followMode: true,
 };
 
 // Default replay settings

@@ -1,18 +1,19 @@
 
 import React from 'react';
-import { SidebarSection, MetadataItem } from './ui/DataDisplay';
+import { SidebarSection } from './ui/DataDisplay';
 import { Navigation } from './ui/Navigation';
 // import TradePanel from './TradePanel'; // Replaced
-import StatsWidget from './StatsWidget';
+// import StatsWidget from './StatsWidget'; // Removed
 import DataReadinessHub from './DataReadinessHub';
 import { useData } from '../context';
 import { MOCK_TRADING_STATS } from '../config/mocks';
+import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 
 const TradeExecutionPanel = React.lazy(() => import('./Trade/TradeExecutionPanel').then(module => ({ default: module.TradeExecutionPanel })));
 
 interface SidebarProps {
-    activeTab: 'chart' | 'trade' | 'stats' | 'data';
-    onTabChange: (tab: 'chart' | 'trade' | 'stats' | 'data') => void;
+    activeTab: 'chart' | 'trade' | 'history' | 'data';
+    onTabChange: (tab: 'chart' | 'trade' | 'history' | 'data') => void;
     isMobile: boolean;
 }
 
@@ -25,8 +26,6 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
         if (state.availableAssets.length > 0) return state.availableAssets[0];
         return { id: state.currentSymbol, name: state.currentSymbol, symbol: state.currentSymbol, price: 0, change: 0 };
     }, [state.currentSymbol, state.availableAssets]);
-
-    const stats = MOCK_TRADING_STATS;
 
     // If mobile and on chart, Sidebar is hidden by Layout
     if (isMobile && activeTab === 'chart') return null;
@@ -46,9 +45,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
                             <TradeExecutionPanel />
                         </React.Suspense>
                     </div>
-                ) : activeTab === 'stats' ? (
-                    <SidebarSection title="Performance Data">
-                        <StatsWidget stats={stats} />
+                ) : activeTab === 'history' ? (
+                    <SidebarSection title="Trade History" hideBorder>
+                        <TradeHistoryPanel />
                     </SidebarSection>
                 ) : activeTab === 'data' ? (
                     <DataReadinessHub />
@@ -60,7 +59,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
                 <div className="h-14 border-t border-white/5 mica shrink-0 px-2 mt-auto">
                     <Navigation
                         variant="sidebar"
-                        activeTab={activeTab === 'chart' ? 'trade' : activeTab as 'trade' | 'stats' | 'data'}
+                        activeTab={activeTab === 'chart' ? 'trade' : activeTab as 'trade' | 'history' | 'data'}
                         onTabChange={onTabChange}
                     />
                 </div>

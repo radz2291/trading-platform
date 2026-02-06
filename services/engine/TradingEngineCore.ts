@@ -150,7 +150,12 @@ export class TradingEngineCore {
     }
 
     closePosition(tradeId: string): void {
-        const trade = this.portfolioEngine.getState().positions.find(p => p.id === tradeId);
+        // We need to find the trade even if it's open. 
+        // We use getSnapshot just to find it, or we should expose a 'getTrade' method on PortfolioEngine.
+        // Actually PortfolioEngine.closePosition uses ID searching on masterTrades, so as long as we pass a valid Trade object with ID it's fine.
+        // But we need the current price to close it.
+        const snapshot = this.portfolioEngine.getSnapshot(this.timeEngine.getTime());
+        const trade = snapshot.positions.find(p => p.id === tradeId);
         if (!trade) return;
 
         const currentTime = this.timeEngine.getTime();
@@ -175,7 +180,15 @@ export class TradingEngineCore {
 
     tick(forceTime?: number): void {
         if (forceTime !== undefined) {
-            const delta = forceTime - this.timeEngine.getTime();
+            const currentTime = this.timeEngine.getTime();
+
+            // Destructive Rewind Logic
+            if (forceTime < currentTime) {
+                console.log(`[Engine] Rewind detected: ${currentTime} -> ${forceTime}. Resetting Portfolio.`);
+                this.portfolioEngine.resetToTime(forceTime);
+            }
+
+            const delta = forceTime - currentTime;
             this.timeEngine.tick(delta);
         } else {
             const nextTime = this.marketEngine.getNextValidTime(this.timeEngine.getTime());
@@ -201,10 +214,12 @@ export class TradingEngineCore {
             const price = this.marketEngine.getPrice(symbol, currentTime);
             if (!price) continue;
 
-            const state = this.portfolioEngine.getState();
+            // Use Time-Travel Snapshot
+            const state = this.portfolioEngine.getSnapshot(currentTime);
             const openPositions = state.positions.filter(p => p.symbol === symbol);
 
             // 1. Check SL/TP Exits for current positions
+            // NOTE: 'openPositions' are snapshots appropriate for 'currentTime'
             for (const position of openPositions) {
                 const wasClosed = this.orderEngine.checkExits(position, price);
                 if (wasClosed) {
@@ -212,8 +227,17 @@ export class TradingEngineCore {
                 }
             }
 
-            // 2. Update Unrealized PnL
-            this.portfolioEngine.updatePrice(symbol, price.close);
+            // 2. Update Unrealized PnL (Manually here since PortfolioEngine.updatePrice is deprecated in favor of snapshot)
+            // We iterate openPositions again to calculate PnL for the View State
+            // (Note: This mutates the snapshot objects which is fine for the view)
+            const multiplier = symbol.length >= 6 ? 100000 : 1; // Simplistic duplication of contract size logic
+
+            for (const position of openPositions) {
+                const diff = position.type === 'BUY'
+                    ? price.close - position.entryPrice
+                    : position.entryPrice - price.close;
+                position.pnl = diff * position.quantity * multiplier;
+            }
 
             // 3. Process Pending Orders (Fills)
             const results = this.orderEngine.processPriceUpdate(symbol, price, this.pendingOrders);
@@ -357,10 +381,30 @@ export class TradingEngineCore {
     }
 
     getState(): EngineState {
+        const currentTime = this.timeEngine.getTime();
+        const portfolioSnapshot = this.portfolioEngine.getSnapshot(currentTime);
+
+        // Calculate PnL for the snapshot (since getSnapshot resets PnL to 0)
+        // This ensures the UI sees the correct Unrealized PnL immediately
+        for (const pos of portfolioSnapshot.positions) {
+            const price = this.marketEngine.getPrice(pos.symbol, currentTime);
+            if (price) {
+                const multiplier = pos.symbol.length >= 6 ? 100000 : 1;
+                const diff = pos.type === 'BUY'
+                    ? price.close - pos.entryPrice
+                    : pos.entryPrice - price.close;
+                pos.pnl = diff * pos.quantity * multiplier;
+            }
+        }
+
+        // Update Equity
+        const unrealized = portfolioSnapshot.positions.reduce((sum, p) => sum + (p.pnl || 0), 0);
+        portfolioSnapshot.equity = portfolioSnapshot.balance + unrealized;
+
         return {
-            currentTime: this.timeEngine.getTime(),
+            currentTime: currentTime,
             isPlaying: this.timeEngine.getIsPlaying(),
-            portfolio: this.portfolioEngine.getState(),
+            portfolio: portfolioSnapshot,
             pendingOrders: [...this.pendingOrders],
             watchlist: [...this.watchlist],
             dataInventory: this.dataInventory.getState()

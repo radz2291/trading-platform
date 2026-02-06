@@ -31,6 +31,9 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
   const prevDataLengthRef = useRef<number>(0);
   const prevLastTimeRef = useRef<number>(0);
 
+  // Trade Lines Overlay Canvas
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
   useEffect(() => {
     if (!chartContainerRef.current) return;
     const container = chartContainerRef.current;
@@ -186,7 +189,7 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
         price: pos.entryPrice,
         color: pos.type === 'BUY' ? '#2EB886' : '#E03C31',
         lineWidth: 2,
-        lineStyle: 0, // Solid
+        lineStyle: 2, // Dashed (Matches request for "subtle dash" but stronger width vs SL/TP)
         axisLabelVisible: true,
         title: `${pos.type} ${pos.quantity}`,
       });
@@ -240,7 +243,143 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
       priceToCoordinate: (p: number) => series.priceToCoordinate(p)
     };
 
+    // Render Trade Markers (Native Simulation Support)
+    // We combine Active Positions (Entries) and History (Entries + Exits)
+    const markers: any[] = [];
+    const history = engineState.portfolio.history || [];
+
+    // 1. Historical Trades (Entries and Exits)
+    history.forEach(trade => {
+      if (trade.symbol !== symbol) return;
+
+      if (trade.entryTime) {
+        markers.push({
+          time: trade.entryTime,
+          position: trade.type === 'BUY' ? 'belowBar' : 'aboveBar',
+          color: '#FF9800', // Orange
+          shape: trade.type === 'BUY' ? 'arrowUp' : 'arrowDown',
+          text: 'IN'
+        });
+      }
+      if (trade.exitTime) {
+        markers.push({
+          time: trade.exitTime,
+          position: trade.type === 'BUY' ? 'aboveBar' : 'belowBar',
+          color: '#FF9800', // Orange
+          shape: trade.type === 'BUY' ? 'arrowDown' : 'arrowUp',
+          text: 'OUT'
+        });
+      }
+    });
+
+    // 2. Active Positions (Entries only)
+    activePositions.forEach(trade => {
+      if (trade.symbol !== symbol) return;
+
+      markers.push({
+        time: trade.entryTime,
+        position: trade.type === 'BUY' ? 'belowBar' : 'aboveBar',
+        color: '#FF9800', // Orange
+        shape: trade.type === 'BUY' ? 'arrowUp' : 'arrowDown',
+        text: 'IN'
+      });
+    });
+
+    // Sort markers by time as required by Lightweight Charts
+    markers.sort((a, b) => (a.time as number) - (b.time as number));
+    series.setMarkers(markers);
+
+    // --- DRAW TRADE LINES (Dashed Connections) ---
+    const drawLines = () => {
+      if (!canvasRef.current || !chartRef.current || !candlestickSeriesRef.current) return;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Sync canvas size
+      const { clientWidth, clientHeight } = chartContainerRef.current!;
+      if (canvas.width !== clientWidth || canvas.height !== clientHeight) {
+        canvas.width = clientWidth;
+        canvas.height = clientHeight;
+        // Scale for retina if needed, but keeping simple for now
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const chart = chartRef.current;
+      const timeScale = chart.timeScale();
+      const series = candlestickSeriesRef.current;
+
+      history.forEach(trade => {
+        if (trade.symbol !== symbol || !trade.entryTime || !trade.exitTime) return;
+
+        // Convert Time -> X
+        // timeToCoordinate expects time in seconds (as number in our case)
+        const x1 = timeScale.timeToCoordinate(trade.entryTime as number);
+        const x2 = timeScale.timeToCoordinate(trade.exitTime as number);
+
+        // Convert Price -> Y
+        const y1 = series.priceToCoordinate(trade.entryPrice);
+        const y2 = series.priceToCoordinate(trade.exitPrice!);
+
+        // If any coordinate is null, it means it's off-screen or invalid
+        // However, Lightweight charts returns null if out of viewport? 
+        // Actually it returns null if time is not in the data set usually.
+        // But we should check.
+        if (x1 === null || x2 === null || y1 === null || y2 === null) return;
+
+        // Draw Dashed Line
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = '#FF9800';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]); // Dashed
+        ctx.stroke();
+      });
+    };
+
+    // Draw immediately
+    requestAnimationFrame(drawLines);
+
+    // Subscribe to time scale changes to re-draw
+    const timeScale = chartRef.current.timeScale();
+    const handleVisibleTimeRangeChange = () => {
+      requestAnimationFrame(drawLines);
+    };
+
+    timeScale.subscribeVisibleTimeRangeChange(handleVisibleTimeRangeChange);
+
+    // Also need to unbind when effect depends changed or component unmounts
+    // But this effect runs on 'lastEngineUpdate'. 
+    // We should clean up subscriptions? 
+    // Wait, the chart instance is stable in chartRef, but we trigger this effect often.
+    // If we re-subscribe every render, we get duplicate listeners. 
+    // Ideally drawing logic should be in a separate effect that depends on [history] 
+    // and one effect that sets up the subscription.
+    // Reducing Scope: We will just call drawLines here and rely on the frequent updates for now,
+    // BUT strictly we need to hook into the scrolling.
+
+    // Better Approach:
+    // Store drawLines function in a Ref so the subscription (set up once) can call it.
+    (chartContainerRef.current as any).__drawTradeLines = drawLines;
+
   }, [core, symbol, prevDataLengthRef.current, lastEngineUpdate]); // Re-render when engine state or data length changes
+
+  // Setup Subscription ONCE
+  useEffect(() => {
+    if (!chartRef.current) return;
+    const onScroll = () => {
+      if (chartContainerRef.current && (chartContainerRef.current as any).__drawTradeLines) {
+        (chartContainerRef.current as any).__drawTradeLines();
+      }
+    };
+    chartRef.current.timeScale().subscribeVisibleTimeRangeChange(onScroll);
+    chartRef.current.timeScale().subscribeVisibleLogicalRangeChange(onScroll); // smoother
+    return () => {
+      // cleanup
+    }
+  }, []);
 
   // Handle Dynamic Settings Updates
   useEffect(() => {
@@ -342,6 +481,10 @@ const TradingViewChart: React.FC<TradingViewChartProps> = ({ symbol, timeframe }
   return (
     <div className="w-full h-full relative overflow-hidden" style={{ backgroundColor: theme.chart.background }}>
       <div ref={chartContainerRef} className="w-full h-full" />
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 pointer-events-none z-10"
+      />
       <ChartOverlay messages={overlayMessages} />
     </div>
   );

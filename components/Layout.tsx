@@ -6,7 +6,7 @@ interface LayoutProps {
     sidebar: ReactNode;
     bottomNav?: ReactNode;
     isMobile: boolean;
-    activeTab: 'chart' | 'trade' | 'stats' | 'data';
+    activeTab: 'chart' | 'trade' | 'history' | 'data';
 }
 
 const Layout: React.FC<LayoutProps> = ({ children, sidebar, bottomNav, isMobile, activeTab }) => {

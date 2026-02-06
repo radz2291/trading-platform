@@ -17,6 +17,7 @@ export interface ChartSettings {
     timeframeStrategy: 'maintain-range' | 'maintain-count';
     pricePrecision: number;
     anchorPoint: 'center' | 'left' | 'right';
+    followMode: boolean;
 }
 
 export interface ReplaySettings {

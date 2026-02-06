@@ -45,7 +45,7 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         return {
             activeIndicators: [],
             activeDrawingTool: 'cursor',
-            followMode: true,
+            followMode: persistedChartSettings.followMode ?? true,
             pickingPriceFor: null,
             chartSettings: persistedChartSettings
         };
@@ -54,15 +54,19 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
     const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     // Persist chart settings on change (debounced)
+    // We now include 'followMode' in the saved settings
     useEffect(() => {
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = setTimeout(() => {
-            saveChartSettings(state.chartSettings);
+            saveChartSettings({
+                ...state.chartSettings,
+                followMode: state.followMode
+            });
         }, 500);
         return () => {
             if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
         };
-    }, [state.chartSettings]);
+    }, [state.chartSettings, state.followMode]);
 
     const toggleIndicator = useCallback((id: IndicatorType) => {
         setState(prev => ({

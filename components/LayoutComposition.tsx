@@ -2,11 +2,12 @@ import React, { ReactNode } from 'react';
 import Layout from './Layout';
 import Sidebar from './Sidebar';
 import { Navigation } from './ui/Navigation';
+import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 
 interface LayoutCompositionProps {
     isMobile: boolean;
-    activeTab: 'chart' | 'trade' | 'stats' | 'data';
-    setActiveTab: (tab: 'chart' | 'trade' | 'stats' | 'data') => void;
+    activeTab: 'chart' | 'trade' | 'history' | 'data';
+    setActiveTab: (tab: 'chart' | 'trade' | 'history' | 'data') => void;
     children: ReactNode;
 }
 
