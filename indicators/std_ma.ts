@@ -33,7 +33,7 @@ const MovingAverage: IndicatorPlugin = {
         const method = ctx.inputs['method'] || 'SMA';
         const style = ctx.inputs['style'] || { color: '#2962FF', lineWidth: 2, lineStyle: 0 };
 
-        const data = ctx.mainSeries.map(c => c[sourceKey]);
+        const data = ctx.mainSeries.map(c => (c as any)[sourceKey]);
 
         let maValues: number[] = [];
 

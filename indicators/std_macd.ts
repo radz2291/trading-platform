@@ -40,7 +40,7 @@ const MACD: IndicatorPlugin = {
         const colUp = ctx.inputs['col_up'] || '#26A69A';
         const colDown = ctx.inputs['col_down'] || '#EF5350';
 
-        const data = ctx.mainSeries.map(d => d[source]);
+        const data = ctx.mainSeries.map(d => (d as any)[source]);
 
         const fastEma = ctx.utils.ema(data, fastLen);
         const slowEma = ctx.utils.ema(data, slowLen);

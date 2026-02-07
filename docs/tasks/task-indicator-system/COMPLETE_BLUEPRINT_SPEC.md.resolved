@@ -1,0 +1,132 @@
+# Technical Blueprint: Indicator System Architecture (As-Built)
+
+**Status**: Implemented (v0.6)
+**Reference**: See [System Architecture Artifact](system_architecture_indicators.md) for full details.
+
+## 1. System Overview
+The Indicator System is a **Micro-Kernel Plugin Architecture** that enables high-performance technical analysis. It uses **Web Workers** for execution and **Lightweight Charts** for rendering.
+
+### 1.1 Core Pillars
+1.  **Dynamic Discovery**: `import.meta.glob` for zero-config plugin loading.
+2.  **Worker Execution**: Heavy math runs in a background thread to maintain 60fps UI.
+3.  **Unified Styling**: "Industrial" styling system for professional-grade visuals.
+4.  **State Persistence**: Auto-save/load of indicator configurations.
+
+## 2. Component Design
+
+### 2.1 The Plugin Standard (`src/types/Indicator.ts`)
+Indicators are isolated [.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types.ts) modules exporting an [IndicatorPlugin](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#69-75) object.
+- **Metadata**: ID, Name, Group, Default Pane.
+- **Input Schema**: Typed inputs (Number, Source, Style, Color).
+- **Calculate**: Pure function receiving context and returning results.
+
+### 2.2 Execution Engine ([IndicatorEngine.worker.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorEngine.worker.ts))
+- **Main Thread**: Sends `CALCULATE` jobs with data slices.
+- **Worker**: Executes the plugin's [calculate](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/indicators/ma.ts#30-59) function safely.
+- **Result**: Returns [IndicatorResult](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#63-64) (Lines, Histograms) to the UI.
+
+### 2.3 Visual Layer ([IndicatorRenderer](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/hooks/useIndicatorRenderer.ts#11-107) / [useChartIndicators](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/hooks/useChartIndicators.ts#12-21))
+- **Panes**: Automatically handles `overlay` (Main Chart) vs `separate` (Stacked Panes).
+- **Updates**: Reactively updates chart series when data or settings change.
+
+## 3. Data Flow
+1.  **User** adds "RSI".
+2.  **Registry** loads [std_rsi.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/indicators/std_rsi.ts).
+3.  **Engine** spawns Worker job with current candle data.
+4.  **Worker** calculates RSI values.
+5.  **Hook** receives data and creates a new LineSeries on the chart.
+6.  **Chart** renders the line with the user-defined [IndicatorStyle](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#14-19).
+
+## 4. Performance Strategy
+-   **Web Workers**: Zero main-thread blocking during heavy calculation.
+-   **Memoization**: React `memo` and `useMemo` extensively used in UI and Hooks.
+-   **Visual Virtualization**: Lightweight Charts handles canvas optimization.
+
+
+## 1. System Overview
+The Indicator System is designed as a **Micro-Kernel Plugin Architecture**. The core application acts as a host that discovers, loads, and executes isolated indicator scripts.
+
+### 1.1 The "Four Pillars" of Architecture
+1.  **Vite Glob Discovery**: Uses `import.meta.glob` for zero-configuration plugin loading.
+2.  **Polymorphic Output**: Indicators return visual primitives (Shapes, Zones), not just numbers.
+3. - **Rendering Engine**: Lightweight Charts v5+ (Native Multi-Pane).
+- **Indicator Engine**: Web Worker-based plugin system (simulating Pine Script runtime).
+5.  **State Management**: React Context + Zustand (for performance-critical stores).
+6.  **Worker Thread Execution**: Heavy calculations run in a Web Worker to ensure 60fps UI.
+
+## 2. Component Design
+
+### 2.1 The Plugin Standard (`src/types/Indicator.ts`)
+
+```typescript
+export interface IndicatorPlugin {
+  metadata: {
+    id: string; // concise-id
+    name: string; // Display Name
+    description: string;
+    group: 'Trend' | 'Oscillator' | 'Volume' | 'System';
+    version: string;
+  };
+  
+  inputSchema: InputSchema[]; // Definition for Auto-UI inputs
+  
+  scope: 'symbol' | 'global'; // 'global' allows multi-symbol access
+  
+  // The Main Function
+  calculate: (context: CalculationContext) => IndicatorResult;
+}
+
+export interface CalculationContext {
+  symbol: string;
+  timeframe: Timeframe;
+  mainSeries: Candle[];
+  
+  // The Toolbelt
+  utils: {
+    sma: (data: number[], period: number) => number[];
+    ema: (data: number[], period: number) => number[];
+    // ... extensive math lib
+  };
+  
+  // Data Access (Request-based)
+  getData: (symbol: string, timeframe: Timeframe) => Candle[];
+}
+```
+
+### 2.2 The Registry ([IndicatorRegistry.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorRegistry.ts))
+*   **Responsibility**: Scans `src/indicators/*.ts` on boot.
+*   **Mechanism**:
+    ```typescript
+    const modules = import.meta.glob('../indicators/*.ts');
+    // Lazy load the module only when user selects it
+    ```
+*   **Output**: Returns a list of `IndicatorMetadata` to the UI for the menu.
+
+### 2.3 The Execution Engine ([IndicatorEngine.worker.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorEngine.worker.ts))
+*   **Responsibility**: Runs the actual math.
+*   **Process**:
+    1.  Receives `CALCULATE` message from Main Thread.
+    2.  Message contains: `IndicatorID`, `Inputs`, `UpdatedCandles`.
+    3.  Worker executes `plugin.calculate(context)`.
+    4.  Worker posts back [IndicatorResult](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#63-64) (JSON).
+
+### 2.4 The Visual Layer (`IndicatorRenderer.tsx`)
+*   **Responsibility**: Draws the result.
+*   **Logic**:
+    *   If result is `LineSeries[]` -> `chart.addLineSeries()`
+    *   If result is `Primitive[]` -> Updates the `CanvasOverlay`.
+
+## 3. Data Flow
+
+1.  **User** selects "ICT Order Block" from Menu.
+2.  **App** sends `LOAD_INDICATOR` to Registry.
+3.  **Registry** dynamic imports the script.
+4.  **App** spawns/notifies **Worker**.
+5.  **MarketEngine** emits `NEW_TICK`.
+6.  **App** forwards tick to **Worker**.
+7.  **Worker** runs script -> returns `[ { type: 'box', y1: 1.05, y2: 1.06, x1: timeA, x2: timeB } ]`.
+8.  **CanvasOverlay** draws the box on the chart.
+
+## 4. Scalability Strategy
+*   **Memory**: Worker terminates indicators that are "hidden" for > 5 minutes.
+*   **CPU**: "Global" indicators (multi-symbol) are throttled to run max once per 2 seconds, or only on `CANDLE_CLOSE`, not `EVERY_TICK`.

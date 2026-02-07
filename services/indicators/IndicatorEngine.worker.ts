@@ -59,7 +59,7 @@ self.onmessage = async (e: MessageEvent) => {
 
     // B. UPDATE_SESSION
     if (type === 'UPDATE_SESSION') {
-        const { instanceId, candles, replaceLast } = payload; // candles is Candle[] (new data)
+        const { instanceId, payload: dataPayload, replaceLast, candles: legacyCandles } = payload;
         const session = sessions.get(instanceId);
 
         if (!session) {
@@ -67,13 +67,24 @@ self.onmessage = async (e: MessageEvent) => {
             return;
         }
 
+        let newCandles: any[] = [];
+
+        // Handle Transferable Object (Float64Array)
+        if (dataPayload && dataPayload instanceof Float64Array) {
+            newCandles = deserializeCandles(dataPayload);
+        }
+        // Handle Legacy/Small updates
+        else if (legacyCandles) {
+            newCandles = legacyCandles;
+        }
+
         // Append Data (Incremental Data Transport)
-        if (candles && candles.length > 0) {
+        if (newCandles.length > 0) {
             if (replaceLast && session.context.mainSeries.length > 0) {
                 // If replacing, remove the last one first
                 session.context.mainSeries.pop();
             }
-            session.context.mainSeries.push(...candles);
+            session.context.mainSeries.push(...newCandles);
         }
 
         // Run Calculation
@@ -115,7 +126,7 @@ async function runCalculation(requestId: string, instanceId: string) {
                 ema: (d: number[], p: number) => calculateEMA(d, p),
                 stddev: (d: number[], p: number) => calculateStdDev(d, p)
             },
-            getData: () => [] // Placeholder
+            getData: async () => [] // Placeholder
         };
 
         const result = plugin.calculate(augmentedContext);
@@ -188,6 +199,25 @@ function handleLegacyCalculate(data: any, requestId: string) {
             self.postMessage({ requestId, result });
         } catch (e: any) { self.postMessage({ requestId, error: e.message }); }
     }
+}
+
+function deserializeCandles(buffer: Float64Array): any[] {
+    const STRIDE = 6;
+    const count = buffer.length / STRIDE;
+    const candles = new Array(count);
+
+    for (let i = 0; i < count; i++) {
+        const offset = i * STRIDE;
+        candles[i] = {
+            time: buffer[offset + 0],
+            open: buffer[offset + 1],
+            high: buffer[offset + 2],
+            low: buffer[offset + 3],
+            close: buffer[offset + 4],
+            volume: buffer[offset + 5],
+        };
+    }
+    return candles;
 }
 
 // TS workaround for "self" in worker

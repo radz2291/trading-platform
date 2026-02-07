@@ -41,10 +41,10 @@ const BollingerBands: IndicatorPlugin = {
         const upperStyle = ctx.inputs['upperStyle'] || { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid };
         const lowerStyle = ctx.inputs['lowerStyle'] || { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid };
 
-        const data = ctx.mainSeries.map(d => d[source]);
-
+        const data = ctx.mainSeries.map(d => (d as any)[source]);
         const basis = ctx.utils.sma(data, period);
-        const stdDev = ctx.utils.stddev(data, period);
+        // StdDev might be missing in partial utils, so fallback or explicit check
+        const stdDev = ctx.utils.stddev ? ctx.utils.stddev(data, period) : new Array(data.length).fill(0);
 
         const upper = basis.map((b, i) => b + (stdDev[i] * mult));
         const lower = basis.map((b, i) => b - (stdDev[i] * mult));

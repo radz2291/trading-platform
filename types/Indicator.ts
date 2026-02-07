@@ -30,9 +30,31 @@ export interface InputSchema {
     max?: number;
 }
 
-// ... (Existing IndicatorMetadata)
+export interface IndicatorMetadata {
+    id: string;
+    name: string;
+    description?: string;
+    group?: string; // e.g., 'Trend', 'Oscillator'
+    version: string;
+    defaultPane: 'overlay' | 'separate';
+}
 
-// ... (Existing CalculationContext)
+export interface CalculationContext {
+    symbol: string;
+    timeframe: Timeframe;
+    // The main data series (Open, High, Low, Close, Volume)
+    mainSeries: Candle[];
+    // User settings/inputs
+    inputs: Record<string, any>;
+    // Utils injected by the engine
+    utils: {
+        sma: (data: number[], period: number) => number[];
+        ema: (data: number[], period: number) => number[];
+        stddev?: (data: number[], period: number) => number[];
+    };
+    // Access to other data (for global scope indicators)
+    getData?: (symbol: string, timeframe: string) => Promise<Candle[]>;
+}
 
 /**
  * Visual Output Types

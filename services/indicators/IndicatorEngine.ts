@@ -48,7 +48,35 @@ class IndicatorEngineService {
     }
 
     public async updateSession(instanceId: string, candles: any[], replaceLast: boolean = false): Promise<IndicatorResult> {
-        return this.sendRequest('UPDATE_SESSION', { instanceId, candles, replaceLast });
+        // Optimization: Use Transferable Objects for large updates
+        // We serialize the candles into a Float64Array to excessive cloning.
+        if (candles.length > 0) {
+            const buffer = this.serializeCandles(candles);
+
+            // We transfer the buffer to the worker (zero-copy)
+            // Note: We need to send the 'buffer' property of the Float64Array
+            return this.sendRequest('UPDATE_SESSION', { instanceId, payload: buffer, replaceLast }, [buffer.buffer]);
+        }
+
+        return this.sendRequest('UPDATE_SESSION', { instanceId, candles: [], replaceLast });
+    }
+
+    private serializeCandles(candles: any[]): Float64Array {
+        // Schema: Time, Open, High, Low, Close, Volume (6 floats per candle)
+        const STRIDE = 6;
+        const buffer = new Float64Array(candles.length * STRIDE);
+
+        for (let i = 0; i < candles.length; i++) {
+            const c = candles[i];
+            const offset = i * STRIDE;
+            buffer[offset + 0] = c.time;
+            buffer[offset + 1] = c.open;
+            buffer[offset + 2] = c.high;
+            buffer[offset + 3] = c.low;
+            buffer[offset + 4] = c.close;
+            buffer[offset + 5] = c.volume || 0;
+        }
+        return buffer;
     }
 
     public async cleanupSession(instanceId: string): Promise<void> {
@@ -56,14 +84,14 @@ class IndicatorEngineService {
         await this.sendRequest('CLEANUP_SESSION', { instanceId });
     }
 
-    private async sendRequest(type: string, payload: any): Promise<any> {
+    private async sendRequest(type: string, payload: any, transfer: Transferable[] = []): Promise<any> {
         if (!this.worker) throw new Error('Worker not initialized');
 
         const requestId = `req_${++this.requestCounter}_${Date.now()}`;
 
         return new Promise((resolve, reject) => {
             this.pendingRequests.set(requestId, { resolve, reject });
-            this.worker!.postMessage({ type, payload, requestId });
+            this.worker!.postMessage({ type, payload, requestId }, transfer);
         });
     }
 

@@ -1,0 +1,82 @@
+# System Architecture: Indicator Engine (v0.6)
+
+## 1. Overview
+The Indicator System is a robust, threaded plugin architecture designed for high-performance financial charting. It allows for the dynamic loading, execution, and rendering of technical indicators while keeping the main UI thread responsive.
+
+## 2. Core Architecture
+
+### 2.1 The "Nervous System" (Worker-Based Execution)
+To prevent UI jank during complex calculations, all indicator logic runs in a dedicated Web Worker.
+
+-   **Service**: [IndicatorEngine.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorEngine.ts) (Main Thread Facade)
+-   **Worker**: [IndicatorEngine.worker.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorEngine.worker.ts)
+-   **Communication**: Request/Response pattern via `postMessage`.
+    -   `CALCULATE`: Sent by Main Thread with Inputs and Candle Data.
+    -   `RESULT`: Sent by Worker with calculated Series Data.
+    -   `ERROR`: Error handling propagation.
+
+### 2.2 Micro-Kernel Plugin Standard
+Indicators are defined as isolated modules implementing the [IndicatorPlugin](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#69-75) interface.
+
+**File Location**: `src/indicators/*.ts`
+**Discovery**: `import.meta.glob` (Vite)
+
+#### Plugin Interface
+```typescript
+interface IndicatorPlugin {
+    metadata: {
+        id: string;          // Unique ID (e.g., 'std-rsi')
+        name: string;        // Display Name
+        group: string;       // e.g., 'Oscillator', 'Trend'
+        defaultPane: 'overlay' | 'separate';
+    };
+    inputSchema: InputSchema[]; // Definition for Auto-UI
+    calculate: (ctx: CalculationContext) => IndicatorResult[];
+}
+```
+
+### 2.3 Data Flow
+1.  **User Action**: User adds "RSI" from Sidebar.
+2.  **State Update**: `activeIndicators` in [UIContext](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/context/UIContext.tsx#40-51) is updated.
+3.  **Hook Trigger**: [useChartIndicators](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/hooks/useChartIndicators.ts#12-21) detects change or new data.
+4.  **Worker Job**: [IndicatorEngine](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/services/indicators/IndicatorEngine.ts#9-75) sends `CALCULATE` job to Worker.
+5.  **Calculation**: Worker executes `std_rsi.calculate(data)`.
+6.  **Rendering**: Hook receives data and updates `lightweight-charts` series.
+
+## 3. Key Components
+
+### 3.1 Styling System (Industrial UI)
+A unified styling system ensures consistency across all indicators.
+
+-   **Input Type**: `type: 'style'`
+-   **Component**: [StylePicker](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/Indicator/StylePicker.tsx#22-161) (Custom overlay with Portal).
+-   **Capabilities**:
+    -   **Color**: Hex/RGBA (with opacity).
+    -   **Width**: 1px - 4px.
+    -   **Style**: Solid, Dashed, Dotted.
+-   **Legacy Support**: `type: 'color'` inputs are automatically rendered using the [StylePicker](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/Indicator/StylePicker.tsx#22-161) in "Color-Only" mode.
+
+### 3.2 State Persistence
+-   **Storage**: `localStorage` (via [UIContext](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/context/UIContext.tsx#40-51) + `useEffect`).
+-   **Restoration**: Indicators are re-hydrated on app launch. Data is re-calculated freshly against current market data.
+
+### 3.3 Multi-Pane Rendering
+-   **Overlay**: Indicators like Bollinger Bands render directly on the main Price Chart.
+-   **Separate**: Oscillators like RSI/MACD render in dedicated HTML `div` containers below the main chart, managed by `IndicatorPanel`.
+
+## 4. Derived Insights & Decisions
+
+### 4.1 Why Web Workers?
+Initial prototypes running on the main thread caused frame drops during "Replay Mode" (high-frequency updates). Offloading to a Worker ensures the UI remains at 60fps even with heavy scripts.
+
+### 4.2 Why "Style" Objects?
+Originally, indicators had separate `color`, `width`, and `style` inputs. This cluttered the UI and made config definitions verbose. Grouping them into a single [IndicatorStyle](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types/Indicator.ts#14-19) object simplified the Schema and allowed for a powerful, unified UI component ([StylePicker](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/components/Indicator/StylePicker.tsx#22-161)).
+
+### 4.3 Why `import.meta.glob`?
+This allows "Drop-in Extensibility". Adding a new [.ts](file:///c:/Users/RZ1/Documents/Development/260118-Trading-Platform/types.ts) file to `src/indicators/` automatically registers it in the system without needing to update a central registry file manually.
+
+## 5. Directory Structure
+-   `components/Indicator/`: UI components (Sidebar, Row, StylePicker).
+-   `services/indicators/`: Engine, Worker, and Registry.
+-   `indicators/`: The standard library of indicator plugins.
+-   `types/`: TypeScript definitions.
