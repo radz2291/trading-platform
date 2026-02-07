@@ -49,9 +49,17 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
             // ...
 
             // 2. Process Indicators
+            let nextSeparatePaneIndex = 1;
+
             for (const indicator of activeIndicators) {
                 try {
                     const { instanceId, pluginId, settings } = indicator;
+
+                    // Determine Pane Index dynamically
+                    const plugin = IndicatorRegistry.getPlugin(pluginId);
+                    const defaultPane = plugin?.metadata.defaultPane || 'overlay';
+                    const targetPane = defaultPane === 'separate' ? nextSeparatePaneIndex++ : 0;
+
                     let session = sessionStateRef.current.get(instanceId);
 
                     let result;
@@ -146,18 +154,16 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                                     priceLineVisible: false,
                                     lastValueVisible: false,
                                 });
-                                if (pane > 0) { // @ts-ignore 
-                                    series.moveToPane(pane);
-                                }
+                                // @ts-ignore - moveToPane is separate method
+                                if (targetPane > 0) series.moveToPane(targetPane);
                                 existingSeries.push(series);
                             } else if (item.type === 'histogram') {
                                 const series = chartRef.current!.addSeries(HistogramSeries, {
                                     color: item.color || '#26a69a',
                                     priceFormat: { type: 'volume' },
                                 });
-                                if (pane > 0) { // @ts-ignore 
-                                    series.moveToPane(pane);
-                                }
+                                // @ts-ignore - moveToPane is separate method
+                                if (targetPane > 0) series.moveToPane(targetPane);
                                 existingSeries.push(series);
                             }
                         });

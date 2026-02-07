@@ -16,17 +16,16 @@ export const IndicatorSidebar: React.FC = () => {
         setAvailableIndicators(IndicatorRegistry.getAvailableIndicators());
     }, []);
 
-    const { toggleIndicator, state, updateIndicatorSettings, setIndicatorVisibility } = useUI();
+    const { addIndicator, removeIndicator, state, updateIndicatorSettings, setIndicatorVisibility } = useUI();
     const activeIndicators = state.activeIndicators;
 
     const handleAdd = (pluginId: string) => {
-        toggleIndicator(pluginId);
+        addIndicator(pluginId);
         setIsAdding(false);
     };
 
-    const handleRemove = (pluginId: string) => {
-        // Toggle off
-        toggleIndicator(pluginId);
+    const handleRemove = (instanceId: string) => {
+        removeIndicator(instanceId);
     };
 
     return (
@@ -55,7 +54,7 @@ export const IndicatorSidebar: React.FC = () => {
                                     setIndicatorVisibility(ind.instanceId, !ind.visible);
                                 }}
                                 onUpdateSettings={(newSettings) => updateIndicatorSettings(ind.instanceId, newSettings)}
-                                onRemove={(e) => { e.stopPropagation(); handleRemove(ind.pluginId); }}
+                                onRemove={(e) => { e.stopPropagation(); handleRemove(ind.instanceId); }}
                             />
                         );
                     })}
@@ -88,7 +87,7 @@ export const IndicatorSidebar: React.FC = () => {
                                 </button>
                             </div>
                             <div className="max-h-48 overflow-y-auto custom-scrollbar border border-white/5 rounded-sm bg-black/20">
-                                {availableIndicators.filter(i => !activeIndicators.find(a => a.pluginId === i.id)).map(ind => (
+                                {availableIndicators.map(ind => (
                                     <button
                                         key={ind.id}
                                         onClick={() => handleAdd(ind.id)}

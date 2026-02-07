@@ -39,7 +39,8 @@ interface UIState {
 
 interface UIContextType {
     state: UIState;
-    toggleIndicator: (pluginId: string) => void;
+    addIndicator: (pluginId: string) => void;
+    removeIndicator: (instanceId: string) => void;
     updateIndicatorSettings: (instanceId: string, settings: Partial<Record<string, any>>) => void;
     setDrawingTool: (tool: DrawingTool) => void;
     setFollowMode: (follow: boolean) => void;
@@ -90,26 +91,23 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         };
     }, [state.chartSettings, state.followMode, state.activeIndicators]);
 
-    const toggleIndicator = useCallback((pluginId: string) => {
+    const addIndicator = useCallback((pluginId: string) => {
         setState(prev => {
-            const existingIndex = prev.activeIndicators.findIndex(i => i.pluginId === pluginId);
-
-            if (existingIndex >= 0) {
-                // Remove
-                const newIndicators = [...prev.activeIndicators];
-                newIndicators.splice(existingIndex, 1);
-                return { ...prev, activeIndicators: newIndicators };
-            } else {
-                // Add
-                const newIndicator: ActiveIndicator = {
-                    instanceId: crypto.randomUUID(),
-                    pluginId: pluginId,
-                    settings: {}, // start with empty, engine uses defaults
-                    visible: true
-                };
-                return { ...prev, activeIndicators: [...prev.activeIndicators, newIndicator] };
-            }
+            const newIndicator: ActiveIndicator = {
+                instanceId: crypto.randomUUID(),
+                pluginId: pluginId,
+                settings: {}, // start with empty, engine uses defaults
+                visible: true
+            };
+            return { ...prev, activeIndicators: [...prev.activeIndicators, newIndicator] };
         });
+    }, []);
+
+    const removeIndicator = useCallback((instanceId: string) => {
+        setState(prev => ({
+            ...prev,
+            activeIndicators: prev.activeIndicators.filter(i => i.instanceId !== instanceId)
+        }));
     }, []);
 
     const updateIndicatorSettings = useCallback((instanceId: string, newSettings: Partial<Record<string, any>>) => {
@@ -155,14 +153,15 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
 
     const value = React.useMemo(() => ({
         state,
-        toggleIndicator,
+        addIndicator,
+        removeIndicator,
         updateIndicatorSettings,
         setDrawingTool,
         setFollowMode,
         setPickingPriceFor,
         updateChartSettings,
         setIndicatorVisibility
-    }), [state, toggleIndicator, updateIndicatorSettings, setDrawingTool, setFollowMode, setPickingPriceFor, updateChartSettings, setIndicatorVisibility]);
+    }), [state, addIndicator, removeIndicator, updateIndicatorSettings, setDrawingTool, setFollowMode, setPickingPriceFor, updateChartSettings, setIndicatorVisibility]);
 
     return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 };
