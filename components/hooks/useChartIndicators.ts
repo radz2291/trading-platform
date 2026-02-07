@@ -122,6 +122,11 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                         continue;
                     }
 
+                    if (!result && session && session.series.length > 0) {
+                        // Even if no calculation update, we must apply visibility changes
+                        session.series.forEach(s => s.applyOptions({ visible: indicator.visible }));
+                    }
+
                     if (!result) continue;
 
                     // 3. Render Result
@@ -163,6 +168,7 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                     result.forEach((item, index) => {
                         if (existingSeries[index] && item.series) {
                             existingSeries[index].setData(item.series);
+                            existingSeries[index].applyOptions({ visible: indicator.visible });
                         }
                     });
 

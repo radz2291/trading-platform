@@ -16,7 +16,7 @@ export const IndicatorSidebar: React.FC = () => {
         setAvailableIndicators(IndicatorRegistry.getAvailableIndicators());
     }, []);
 
-    const { toggleIndicator, state, updateIndicatorSettings } = useUI();
+    const { toggleIndicator, state, updateIndicatorSettings, setIndicatorVisibility } = useUI();
     const activeIndicators = state.activeIndicators;
 
     const handleAdd = (pluginId: string) => {
@@ -52,10 +52,7 @@ export const IndicatorSidebar: React.FC = () => {
                                 isExpanded={expandedInstanceId === ind.instanceId}
                                 onToggleExpand={() => setExpandedInstanceId(expandedInstanceId === ind.instanceId ? null : ind.instanceId)}
                                 onToggleVisibility={(e) => {
-                                    // For now, simple remove/add. Or implement visibility toggle in context
-                                    // V0.4 minimalist: visibility toggle just removes it for simplicity if no specific separate visibility state in context logic (we added boolean but toggleIndicator removes it). 
-                                    // Let's assume visible=true always for now or fix context later. 
-                                    // Actually context toggleIndicator removes it. So let's use onRemove for the 'X' button and maybe this toggle just does nothing or updates state.
+                                    setIndicatorVisibility(ind.instanceId, !ind.visible);
                                 }}
                                 onUpdateSettings={(newSettings) => updateIndicatorSettings(ind.instanceId, newSettings)}
                                 onRemove={(e) => { e.stopPropagation(); handleRemove(ind.pluginId); }}

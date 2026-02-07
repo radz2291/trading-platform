@@ -45,6 +45,7 @@ interface UIContextType {
     setFollowMode: (follow: boolean) => void;
     setPickingPriceFor: (field: string | null) => void;
     updateChartSettings: (settings: Partial<UIState['chartSettings']>) => void;
+    setIndicatorVisibility: (instanceId: string, visible: boolean) => void;
 }
 
 // =============================================================================
@@ -141,6 +142,17 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         }));
     }, []);
 
+    const setIndicatorVisibility = useCallback((instanceId: string, visible: boolean) => {
+        setState(prev => ({
+            ...prev,
+            activeIndicators: prev.activeIndicators.map(ind =>
+                ind.instanceId === instanceId
+                    ? { ...ind, visible }
+                    : ind
+            )
+        }));
+    }, []);
+
     const value = React.useMemo(() => ({
         state,
         toggleIndicator,
@@ -149,7 +161,8 @@ export const UIProvider: React.FC<{ children: ReactNode }> = ({
         setFollowMode,
         setPickingPriceFor,
         updateChartSettings,
-    }), [state, toggleIndicator, updateIndicatorSettings, setDrawingTool, setFollowMode, setPickingPriceFor, updateChartSettings]);
+        setIndicatorVisibility
+    }), [state, toggleIndicator, updateIndicatorSettings, setDrawingTool, setFollowMode, setPickingPriceFor, updateChartSettings, setIndicatorVisibility]);
 
     return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 };
