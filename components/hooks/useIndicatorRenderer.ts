@@ -88,7 +88,15 @@ export const useIndicatorRenderer = (
 
                     // Dynamic Options
                     const options: any = { visible };
-                    if (item.color) options.color = item.color;
+
+                    if (item.style) {
+                        options.color = item.style.color;
+                        options.lineWidth = item.style.lineWidth;
+                        options.lineStyle = item.style.lineStyle;
+                    } else if (item.color) {
+                        options.color = item.color;
+                    }
+
                     s.applyOptions(options);
                 }
             });

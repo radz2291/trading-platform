@@ -1,5 +1,7 @@
 import React, { memo } from 'react';
-import { IndicatorMetadata, InputSchema } from '../../types/Indicator';
+import { IndicatorMetadata, InputSchema, LineStyle } from '../../types/Indicator';
+import { StyleInput } from './StyleInput';
+import { StylePicker } from './StylePicker';
 
 interface IndicatorRowProps {
     instanceId: string;
@@ -106,15 +108,20 @@ export const IndicatorRow: React.FC<IndicatorRowProps> = memo(({
                                     )}
 
                                     {input.type === 'color' && (
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                type="color"
-                                                value={val}
-                                                onChange={(e) => handleInputChange(input.id, e.target.value)}
-                                                className="w-6 h-6 p-0 border-0 rounded overflow-hidden cursor-pointer"
+                                        <div className="w-full">
+                                            <StylePicker
+                                                style={{ color: val, lineWidth: 1, lineStyle: LineStyle.Solid }}
+                                                onChange={(newStyle) => handleInputChange(input.id, newStyle.color)}
+                                                mode="color"
                                             />
-                                            <span className="text-[10px] text-white/40 mono">{val}</span>
                                         </div>
+                                    )}
+
+                                    {input.type === 'style' && (
+                                        <StyleInput
+                                            value={val}
+                                            onChange={(newStyle) => handleInputChange(input.id, newStyle)}
+                                        />
                                     )}
                                 </div>
                             );

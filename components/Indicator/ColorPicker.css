@@ -1,0 +1,33 @@
+.custom-react-colorful .react-colorful {
+    width: 100%;
+    height: 160px;
+    /* More compact */
+}
+
+.custom-react-colorful .react-colorful__saturation {
+    border-radius: 2px;
+    /* Sharper corners */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.custom-react-colorful .react-colorful__hue {
+    height: 12px;
+    /* Slimmer */
+    border-radius: 2px;
+    margin-top: 8px;
+}
+
+.custom-react-colorful .react-colorful__alpha {
+    height: 12px;
+    /* Slimmer */
+    border-radius: 2px;
+    margin-top: 8px;
+}
+
+.custom-react-colorful .react-colorful__pointer {
+    width: 12px;
+    height: 12px;
+    border-radius: 1px;
+    /* Square-ish pointer for industrial look */
+    border: 1px solid rgba(255, 255, 255, 0.8);
+}

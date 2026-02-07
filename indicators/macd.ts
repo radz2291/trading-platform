@@ -1,4 +1,4 @@
-import { IndicatorPlugin } from '../types/Indicator';
+import { IndicatorPlugin, LineStyle } from '../types/Indicator';
 
 const MACD: IndicatorPlugin = {
     metadata: {
@@ -14,8 +14,18 @@ const MACD: IndicatorPlugin = {
         { id: 'slowLen', label: 'Slow Length', type: 'number', defaultValue: 26, min: 1 },
         { id: 'sigLen', label: 'Signal Length', type: 'number', defaultValue: 9, min: 1 },
         { id: 'source', label: 'Source', type: 'source', defaultValue: 'close' },
-        { id: 'col_macd', label: 'MACD Color', type: 'color', defaultValue: '#2962FF' },
-        { id: 'col_signal', label: 'Signal Color', type: 'color', defaultValue: '#FF6D00' },
+        {
+            id: 'macdStyle',
+            label: 'MACD Style',
+            type: 'style',
+            defaultValue: { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid }
+        },
+        {
+            id: 'signalStyle',
+            label: 'Signal Style',
+            type: 'style',
+            defaultValue: { color: '#FF6D00', lineWidth: 1, lineStyle: LineStyle.Solid }
+        },
         { id: 'col_up', label: 'Hist Up', type: 'color', defaultValue: '#26A69A' },
         { id: 'col_down', label: 'Hist Down', type: 'color', defaultValue: '#EF5350' }
     ],
@@ -25,8 +35,8 @@ const MACD: IndicatorPlugin = {
         const slowLen = ctx.inputs['slowLen'] || 26;
         const sigLen = ctx.inputs['sigLen'] || 9;
         const source = ctx.inputs['source'] || 'close';
-        const colMacd = ctx.inputs['col_macd'] || '#2962FF';
-        const colSignal = ctx.inputs['col_signal'] || '#FF6D00';
+        const macdStyle = ctx.inputs['macdStyle'] || { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid };
+        const signalStyle = ctx.inputs['signalStyle'] || { color: '#FF6D00', lineWidth: 1, lineStyle: LineStyle.Solid };
         const colUp = ctx.inputs['col_up'] || '#26A69A';
         const colDown = ctx.inputs['col_down'] || '#EF5350';
 
@@ -36,12 +46,6 @@ const MACD: IndicatorPlugin = {
         const slowEma = ctx.utils.ema(data, slowLen);
 
         const macdLine = fastEma.map((f, i) => f - slowEma[i]);
-
-        // Signal Line is EMA of MACD Line
-        // macdLine has NaNs at start? No, utils.ema fills with NaN? 
-        // utils.ema returns result[0] = data[0]. It propagates valid values. 
-        // But slowEma will be valid later than fastEma?
-        // Actually my EMA calc starts immediately.
 
         const signalLine = ctx.utils.ema(macdLine, sigLen);
         const histogram = macdLine.map((m, i) => m - signalLine[i]);
@@ -64,8 +68,8 @@ const MACD: IndicatorPlugin = {
 
         return [
             { type: 'histogram', title: 'Histogram', series: histSeries },
-            { type: 'line', title: 'MACD', color: colMacd, series: macdSeries },
-            { type: 'line', title: 'Signal', color: colSignal, series: signalSeries }
+            { type: 'line', title: 'MACD', style: macdStyle, series: macdSeries },
+            { type: 'line', title: 'Signal', style: signalStyle, series: signalSeries }
         ];
     }
 };

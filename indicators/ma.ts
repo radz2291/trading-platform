@@ -17,16 +17,21 @@ const MovingAverage: IndicatorPlugin = {
             label: 'Method',
             type: 'select',
             defaultValue: 'SMA',
-            options: ['SMA', 'EMA']
+            options: ['SMA', 'EMA'] // Keep simple string options for now to match current file
         },
-        { id: 'color', label: 'Color', type: 'color', defaultValue: '#2962FF' }
+        {
+            id: 'style',
+            label: 'Style',
+            type: 'style',
+            defaultValue: { color: '#2962FF', lineWidth: 2, lineStyle: 0 }
+        }
     ],
     scope: 'symbol',
     calculate: (ctx) => {
         const period = ctx.inputs['period'] || 20;
         const sourceKey = ctx.inputs['source'] || 'close';
         const method = ctx.inputs['method'] || 'SMA';
-        const color = ctx.inputs['color'] || '#2962FF';
+        const style = ctx.inputs['style'] || { color: '#2962FF', lineWidth: 2, lineStyle: 0 };
 
         const data = ctx.mainSeries.map(c => c[sourceKey]);
 
@@ -47,7 +52,7 @@ const MovingAverage: IndicatorPlugin = {
         return [{
             type: 'line',
             title: `${method} ${period}`,
-            color: color,
+            style: style,
             series: series
         }];
     }

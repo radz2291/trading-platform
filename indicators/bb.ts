@@ -1,4 +1,4 @@
-import { IndicatorPlugin } from '../types/Indicator';
+import { IndicatorPlugin, LineStyle } from '../types/Indicator';
 
 const BollingerBands: IndicatorPlugin = {
     metadata: {
@@ -13,18 +13,33 @@ const BollingerBands: IndicatorPlugin = {
         { id: 'period', label: 'Length', type: 'number', defaultValue: 20, min: 1 },
         { id: 'mult', label: 'Multiplier', type: 'number', defaultValue: 2.0 },
         { id: 'source', label: 'Source', type: 'source', defaultValue: 'close' },
-        { id: 'col_basis', label: 'Basis Color', type: 'color', defaultValue: '#FF6D00' },
-        { id: 'col_upper', label: 'Upper Color', type: 'color', defaultValue: '#2962FF' },
-        { id: 'col_lower', label: 'Lower Color', type: 'color', defaultValue: '#2962FF' }
+        {
+            id: 'basisStyle',
+            label: 'Basis Style',
+            type: 'style',
+            defaultValue: { color: '#FF6D00', lineWidth: 1, lineStyle: LineStyle.Solid }
+        },
+        {
+            id: 'upperStyle',
+            label: 'Upper Style',
+            type: 'style',
+            defaultValue: { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid }
+        },
+        {
+            id: 'lowerStyle',
+            label: 'Lower Style',
+            type: 'style',
+            defaultValue: { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid }
+        }
     ],
     scope: 'symbol',
     calculate: (ctx) => {
         const period = ctx.inputs['period'] || 20;
         const mult = ctx.inputs['mult'] || 2.0;
         const source = ctx.inputs['source'] || 'close';
-        const colBasis = ctx.inputs['col_basis'] || '#FF6D00';
-        const colUpper = ctx.inputs['col_upper'] || '#2962FF';
-        const colLower = ctx.inputs['col_lower'] || '#2962FF';
+        const basisStyle = ctx.inputs['basisStyle'] || { color: '#FF6D00', lineWidth: 1, lineStyle: LineStyle.Solid };
+        const upperStyle = ctx.inputs['upperStyle'] || { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid };
+        const lowerStyle = ctx.inputs['lowerStyle'] || { color: '#2962FF', lineWidth: 1, lineStyle: LineStyle.Solid };
 
         const data = ctx.mainSeries.map(d => d[source]);
 
@@ -40,9 +55,9 @@ const BollingerBands: IndicatorPlugin = {
             timeSeries.map((t, i) => ({ time: t, value: vals[i] })).filter(d => !isNaN(d.value));
 
         return [
-            { type: 'line', title: 'Upper', color: colUpper, series: formatSeries(upper) },
-            { type: 'line', title: 'Basis', color: colBasis, series: formatSeries(basis) },
-            { type: 'line', title: 'Lower', color: colLower, series: formatSeries(lower) }
+            { type: 'line', title: 'Upper', style: upperStyle, series: formatSeries(upper) },
+            { type: 'line', title: 'Basis', style: basisStyle, series: formatSeries(basis) },
+            { type: 'line', title: 'Lower', style: lowerStyle, series: formatSeries(lower) }
         ];
     }
 };
