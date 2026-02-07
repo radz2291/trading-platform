@@ -112,7 +112,8 @@ async function runCalculation(requestId: string, instanceId: string) {
             ...session.context,
             utils: {
                 sma: (d: number[], p: number) => calculateSMA(d, p),
-                ema: (d: number[], p: number) => calculateEMA(d, p)
+                ema: (d: number[], p: number) => calculateEMA(d, p),
+                stddev: (d: number[], p: number) => calculateStdDev(d, p)
             },
             getData: () => [] // Placeholder
         };
@@ -148,6 +149,28 @@ function calculateEMA(data: number[], period: number): number[] {
     for (let i = 1; i < data.length; i++) {
         ema = data[i] * k + ema * (1 - k);
         result.push(ema);
+    }
+    return result;
+}
+
+function calculateStdDev(data: number[], period: number): number[] {
+    const result: number[] = [];
+    const sma = calculateSMA(data, period);
+
+    for (let i = 0; i < data.length; i++) {
+        if (i < period - 1) {
+            result.push(NaN);
+            continue;
+        }
+
+        let sumSq = 0;
+        for (let j = 0; j < period; j++) {
+            const val = data[i - j];
+            const mean = sma[i];
+            sumSq += Math.pow(val - mean, 2);
+        }
+
+        result.push(Math.sqrt(sumSq / period));
     }
     return result;
 }

@@ -40,7 +40,7 @@ export interface CalculationContext {
     utils: {
         sma: (data: number[], period: number) => number[];
         ema: (data: number[], period: number) => number[];
-        // Future: rsi, macd, etc.
+        stddev: (data: number[], period: number) => number[];
     };
 
     /**

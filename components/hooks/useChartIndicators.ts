@@ -174,7 +174,13 @@ export const useChartIndicators = ({ chartRef, symbol, timeframe }: UseChartIndi
                     result.forEach((item, index) => {
                         if (existingSeries[index] && item.series) {
                             existingSeries[index].setData(item.series);
-                            existingSeries[index].applyOptions({ visible: indicator.visible });
+
+                            // Apply dynamic styling from result (e.g. if color changed in settings)
+                            const options: any = { visible: indicator.visible };
+                            if (item.color) {
+                                options.color = item.color;
+                            }
+                            existingSeries[index].applyOptions(options);
                         }
                     });
 
