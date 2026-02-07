@@ -1,5 +1,6 @@
 
 import React, { useEffect } from 'react';
+import { describe, it, expect } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { OverlayProvider, useOverlay } from '../context/OverlayContext';
 

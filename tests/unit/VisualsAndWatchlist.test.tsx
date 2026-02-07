@@ -94,7 +94,8 @@ describe('Regression Fixes Verification', () => {
             seriesRef: { current: mockSeries } as any,
             canvasRef: { current: mockCanvas } as any,
             chartContainerRef: { current: { clientWidth: 100, clientHeight: 100 } } as any,
-            symbol: 'BTC'
+            symbol: 'BTC',
+            isChartReady: true
         }));
 
         act(() => {
@@ -143,7 +144,8 @@ describe('Regression Fixes Verification', () => {
             seriesRef: { current: mockSeries } as any,
             canvasRef: { current: mockCanvas } as any,
             chartContainerRef: { current: { clientWidth: 100, clientHeight: 100 } } as any,
-            symbol: 'BTC'
+            symbol: 'BTC',
+            isChartReady: true
         }));
 
         act(() => {

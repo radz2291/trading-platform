@@ -3,14 +3,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { OrderEngine, Order, OrderType, Side } from '../../services/engine/OrderEngine';
 import { EnginePrice } from '../../services/engine/MarketEngine';
 
-const mockPrice = (symbol: string, price: number, time: number = 1000): EnginePrice => ({
-    symbol,
+const mockPrice = (priceVal: number, time: number = 1000): EnginePrice => ({
     time,
-    open: price,
-    high: price + 1,
-    low: price - 1,
-    close: price,
-    isStale: false
+    open: priceVal,
+    high: priceVal + 1,
+    low: priceVal - 1,
+    close: priceVal,
+    price: priceVal
 });
 
 describe('OrderEngine', () => {
@@ -28,7 +27,7 @@ describe('OrderEngine', () => {
             side: Side.BUY,
             quantity: 1
         };
-        const price = mockPrice('BTC', 50000);
+        const price = mockPrice(50000);
 
         const trades = engine.processPriceUpdate('BTC', price, [order]);
         expect(trades.length).toBe(1);
@@ -46,11 +45,11 @@ describe('OrderEngine', () => {
         };
 
         // Price is 50000 - should not fill
-        let trades = engine.processPriceUpdate('BTC', mockPrice('BTC', 50000), [limitOrder]);
+        let trades = engine.processPriceUpdate('BTC', mockPrice(50000), [limitOrder]);
         expect(trades.length).toBe(0);
 
         // Price hits 49000 - should fill
-        trades = engine.processPriceUpdate('BTC', mockPrice('BTC', 49000), [limitOrder]);
+        trades = engine.processPriceUpdate('BTC', mockPrice(49000), [limitOrder]);
         expect(trades.length).toBe(1);
         expect(trades[0].entryPrice).toBe(49000);
     });
@@ -67,7 +66,7 @@ describe('OrderEngine', () => {
         };
 
         // Price drops to 49000 - should fill entry AND immediately close at SL (bridging the gap)
-        const price = mockPrice('BTC', 49000);
+        const price = mockPrice(49000);
         const trades = engine.processPriceUpdate('BTC', price, [order]);
 
         expect(trades.length).toBe(1);

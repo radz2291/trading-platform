@@ -1,5 +1,6 @@
 
 import { Trade, TradeStatus, TradeType, PortfolioState } from '../../types';
+export type { PortfolioState };
 
 // export export interface PortfolioState {
 //     balance: number;

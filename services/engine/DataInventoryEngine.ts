@@ -36,7 +36,7 @@ export class DataInventoryEngine {
         this.saveWatchlist();
 
         // Trigger background sync for the new symbol
-        this.syncManager.enqueueWatchlist([symbol], ['1h', '15m']);
+        this.syncManager.enqueueWatchlist([symbol], ['1m', '15m', '1h']);
 
         this.notifySubscribers();
     }

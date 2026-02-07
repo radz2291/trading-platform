@@ -28,6 +28,16 @@ export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children 
         return unsubscribe;
     }, [core]);
 
+    // Automatic Hydration Bridge:
+    // This ensures that any symbol in the DataInventory watchlist is 
+    // also hydrated in the TradingEngineCore, making it visible to the Scanner.
+    useEffect(() => {
+        if (state.watchlist.length > 0) {
+            console.log(`[WatchlistContext] Syncing Engine hydration for: ${state.watchlist.join(', ')}`);
+            core.initialize(state.watchlist, '1h');
+        }
+    }, [core, state.watchlist]);
+
     // Forward Actions to the Engine
     const addToWatchlist = useCallback((symbolId: string) => {
         core.dataInventory.addToWatchlist(symbolId);
@@ -40,7 +50,7 @@ export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children 
     const startSync = useCallback((availableAssets: Asset[]) => {
         const watchlist = core.dataInventory.getWatchlist();
         if (watchlist.length === 0) return;
-        core.syncManager.enqueueWatchlist(watchlist, ['1h', '15m']);
+        core.syncManager.enqueueWatchlist(watchlist, ['1m', '15m', '1h']);
     }, [core]);
 
     // Compute progress (Read-only view of Engine state)

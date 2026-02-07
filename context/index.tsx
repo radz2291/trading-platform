@@ -4,8 +4,8 @@ import { UIProvider } from './UIContext';
 import { WatchlistProvider } from './WatchlistContext';
 import { ReplayProvider } from './ReplayContext';
 import { AccountProvider } from './AccountContext';
-
 import { EngineProvider } from './EngineContext';
+import { ScannerProvider } from './ScannerContext';
 
 /**
  * CombinedProvider wraps all context providers in the correct order.
@@ -19,7 +19,9 @@ export const CombinedProvider: React.FC<{ children: ReactNode }> = ({ children }
                     <WatchlistProvider>
                         <UIProvider>
                             <ReplayProvider>
-                                {children}
+                                <ScannerProvider>
+                                    {children}
+                                </ScannerProvider>
                             </ReplayProvider>
                         </UIProvider>
                     </WatchlistProvider>
@@ -45,3 +47,4 @@ export { useWatchlist } from './WatchlistContext';
 export { useReplay } from './ReplayContext';
 export { useEngine } from './EngineContext';
 export { useAccount } from './AccountContext';
+export { useScanner } from './ScannerContext';

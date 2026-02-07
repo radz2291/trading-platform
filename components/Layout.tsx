@@ -1,12 +1,14 @@
 
 import React, { ReactNode } from 'react';
 
+import { Navigation, TabType } from './ui/Navigation';
+
 interface LayoutProps {
     children: ReactNode;
     sidebar: ReactNode;
     bottomNav?: ReactNode;
     isMobile: boolean;
-    activeTab: 'chart' | 'trade' | 'history' | 'data';
+    activeTab: TabType;
 }
 
 const Layout: React.FC<LayoutProps> = ({ children, sidebar, bottomNav, isMobile, activeTab }) => {

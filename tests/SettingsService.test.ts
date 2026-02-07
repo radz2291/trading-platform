@@ -41,7 +41,8 @@ describe('SettingsService', () => {
             const stored: ChartSettings = {
                 timeframeStrategy: 'maintain-count',
                 pricePrecision: 5,
-                anchorPoint: 'left'
+                anchorPoint: 'left',
+                followMode: true
             };
             mockLocalStorage['ara_chart_settings'] = JSON.stringify(stored);
 
@@ -66,7 +67,8 @@ describe('SettingsService', () => {
             const settings: ChartSettings = {
                 timeframeStrategy: 'maintain-count',
                 pricePrecision: 3,
-                anchorPoint: 'right'
+                anchorPoint: 'right',
+                followMode: true
             };
 
             saveChartSettings(settings);

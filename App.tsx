@@ -10,6 +10,8 @@ import { CombinedProvider, useData, useUI, useReplay } from './context';
 import { useResponsive } from './hooks/useResponsive';
 import { LayoutComposition } from './components/LayoutComposition';
 import { GlobalMenuManager } from './components/GlobalMenuManager';
+import { TabType } from './components/ui/Navigation';
+
 
 // Lazy load the sidebar
 const TradeSidebar = React.lazy(() => import('./components/Trade/TradeSidebar').then(module => ({ default: module.TradeSidebar })));
@@ -19,7 +21,7 @@ const AppContent: React.FC = () => {
   const { state: uiState, setDrawingTool } = useUI();
   const { state: replayState } = useReplay();
 
-  const [activeTab, setActiveTab] = useState<'chart' | 'trade' | 'history' | 'data' | 'indicators'>('chart');
+  const [activeTab, setActiveTab] = useState<TabType>('chart');
   const [isDrawingToolbarVisible, setIsDrawingToolbarVisible] = useState(false);
   const { isMobile } = useResponsive();
 
@@ -36,7 +38,7 @@ const AppContent: React.FC = () => {
         />
 
         <div className="flex-1 min-h-0 relative h-full flex">
-          {/* Chart Area - Grows to fill available space */}
+          {/* Main Area: Chart or Scanner */}
           <div className="flex-1 relative h-full min-w-0">
             <OverlayProvider>
               <ChartWorkspace overlays={<OverlayContainer />}>

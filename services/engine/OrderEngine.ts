@@ -1,7 +1,8 @@
-
-import { EnginePrice } from './MarketEngine';
 import { EnginePrice } from './MarketEngine';
 import { Trade, TradeStatus, TradeType, Order, OrderType, Side } from '../../types';
+
+export type { Trade, Order };
+export { TradeStatus, TradeType, OrderType, Side };
 
 // Enums and Interface moved to types.ts to prevent circular dependency with Account/SerializedState
 
