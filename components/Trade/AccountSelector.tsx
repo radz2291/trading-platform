@@ -155,7 +155,7 @@ export const AccountSelector: React.FC = () => {
                                 onKeyDown={(e) => handleKeyDown(e, createStep as 'name' | 'balance')}
                                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
                                 placeholder="..."
-                                className={`w-full bg-transparent border-none text-[11px] text-white outline-none px-2 font-medium ${createStep === 'balance' ? 'pl-5 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none' : ''}`}
+                                className={`w-full bg-transparent border-none text-[11px] text-white outline-none px-2 font-medium ${createStep === 'balance' ? 'pl-5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none' : ''}`}
                             />
                         </div>
                         <div className="flex items-center h-full pr-1 shrink-0">

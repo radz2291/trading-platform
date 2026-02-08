@@ -57,18 +57,18 @@ export const ScannerInstanceRow: React.FC<ScannerInstanceRowProps> = memo(({
         return (
             <div className="flex flex-col py-0.5 min-w-max">
                 {/* Sub-table Header */}
-                <div className="grid grid-cols-[40px_1fr_65px_75px] items-center h-7 border-y border-white/5 bg-white/[0.01]">
-                    <div className="pl-3 text-[9px] text-white/30 font-medium">TF</div>
-                    <div className="text-[9px] text-white/30 font-medium">Context</div>
-                    <div className="text-[9px] text-white/30 font-medium text-left">Signal</div>
-                    <div className="text-[9px] text-white/30 font-medium text-left">Time</div>
+                <div className="grid grid-cols-[60px_1fr_75px_80px] items-center h-7 border-y border-white/10 bg-white/[0.01] pr-3">
+                    <div className="px-3 border-r border-white/[0.05] h-full flex items-center text-[10px] text-white/30 font-medium">TF</div>
+                    <div className="px-3 border-r border-white/[0.05] h-full flex items-center text-[10px] text-white/30 font-medium">Context</div>
+                    <div className="px-3 border-r border-white/[0.05] h-full flex items-center text-[10px] text-white/30 font-medium justify-end">Signal</div>
+                    <div className="h-full flex items-center justify-end text-[10px] text-white/30 font-medium">Time</div>
                 </div>
                 {sorted.map(res => (
-                    <div key={`${res.instanceId}-${res.timeframe}`} className="grid grid-cols-[40px_1fr_65px_75px] items-center h-8 border-b border-white/[0.02] last:border-0 hover:bg-white/[0.02]">
-                        <span className="pl-3 text-[10px] text-white/40 font-bold uppercase">{res.timeframe}</span>
-                        <span className="text-[11px] text-white/60 truncate pr-4">{res.detail || '...'}</span>
-                        <span className={`text-[11px] font-medium text-left ${getSignalColor(res.signal)}`}>{res.signal}</span>
-                        <span className="text-[10px] text-white/30 tabular-nums text-left">{formatTime(res.timestamp)}</span>
+                    <div key={`${res.instanceId}-${res.timeframe}`} className="grid grid-cols-[60px_1fr_75px_80px] items-center border-b border-white/[0.02] last:border-0 h-8 hover:bg-white/[0.04] transition-colors pr-3">
+                        <span className="px-3 border-r border-white/[0.03] h-full flex items-center text-[11px] text-white/80 font-bold uppercase">{res.timeframe}</span>
+                        <span className="px-3 border-r border-white/[0.03] h-full flex items-center text-[11px] text-white/40 truncate">{res.detail || '...'}</span>
+                        <span className={`px-3 border-r border-white/[0.03] h-full flex items-center justify-end text-[11px] font-medium ${getSignalColor(res.signal)}`}>{res.signal}</span>
+                        <span className="h-full flex items-center justify-end text-[10px] text-white/30 tabular-nums">{formatTime(res.timestamp)}</span>
                     </div>
                 ))}
                 {sorted.length === 0 && (
@@ -143,9 +143,9 @@ export const ScannerInstanceRow: React.FC<ScannerInstanceRowProps> = memo(({
     };
 
     return (
-        <div className="flex flex-col border-b border-white/[0.04] last:border-0 hover:bg-white/[0.01] transition-colors">
+        <div className="flex flex-col border-b border-white/[0.04] last:border-0 hover:bg-white/[0.02] transition-colors">
             <div
-                className="flex items-center h-8 cursor-pointer group"
+                className="flex items-center h-9 cursor-pointer group"
                 onClick={onToggle}
             >
                 {renderMainRow()}

@@ -23,7 +23,7 @@ export const AccountListItem: React.FC<AccountListItemProps> = ({ account, isAct
                 <span className={`text-[11px] font-bold truncate tracking-tight uppercase ${isActive ? 'text-white' : 'text-white/40 group-hover:text-white/80'}`}>
                     {account.name}
                 </span>
-                <span className={`text-[10px] font-mono shrink-0 transition-opacity ${pnlColor}`}>
+                <span className={`text-[10px] shrink-0 transition-opacity ${pnlColor}`}>
                     ${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
             </div>

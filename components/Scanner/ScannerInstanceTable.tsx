@@ -27,7 +27,7 @@ export const ScannerInstanceTable: React.FC<ScannerInstanceTableProps> = ({ scan
     });
 
     return (
-        <div className="flex flex-col border border-white/10 rounded-sm mx-5 mb-8 overflow-hidden">
+        <div className="flex flex-col border border-white/10 rounded-sm mx-5 mb-3 overflow-hidden">
             {/* Categorical Header (Watchlist Style) */}
             <div
                 className="flex items-center justify-between h-9 cursor-pointer hover:bg-white/[0.02] transition-colors border-b border-white/5"

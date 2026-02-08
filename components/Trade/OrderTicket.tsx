@@ -68,13 +68,13 @@ export const OrderTicket: React.FC = () => {
 
     const renderInputWithPicker = (label: string, value: string, onChange: (v: string) => void, fieldKey: string) => (
         <div className="flex flex-col gap-1.5 flex-1 transition-all duration-300">
-            <label className="text-[10px] uppercase text-white/30 font-medium tracking-wider">{label}</label>
+            <label className="text-[10px] text-white/30 font-medium">{label}</label>
             <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === fieldKey ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/10 bg-black/40'}`}>
                 <input
                     type="number"
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
-                    className="w-full bg-transparent p-2 text-right font-mono text-[11px] text-white/80 outline-none"
+                    className="w-full bg-transparent p-2 text-right text-[11px] text-white/80 outline-none"
                     placeholder="0.00000"
                 />
                 <button
@@ -91,7 +91,7 @@ export const OrderTicket: React.FC = () => {
     return (
         <div className="flex flex-col px-5 gap-5">
             {/* Direction Toggle */}
-            <div className="flex bg-black/40 border border-white/5 rounded-sm p-0.5">
+            <div className="flex bg-white/[0.03] border border-white/5 rounded-sm p-0.5">
                 <button
                     onClick={() => setDirection('BUY')}
                     className={`flex-1 py-1.5 text-[11px] font-bold rounded-sm transition-all ${isBuy ? 'bg-[#2EB886] text-white shadow-sm' : 'text-white/40 hover:text-white'}`}
@@ -112,7 +112,7 @@ export const OrderTicket: React.FC = () => {
                     <button
                         key={type}
                         onClick={() => setOrderType(type as any)}
-                        className={`flex-1 py-1 text-[10px] font-medium rounded-sm border transition-all ${orderType === type ? 'border-[#C1B4FF]/40 bg-[#C1B4FF]/5 text-[#C1B4FF]' : 'border-white/5 bg-white/5 text-white/30 hover:text-white/60'}`}
+                        className={`flex-1 py-1 text-[10px] font-bold rounded-sm border transition-all ${orderType === type ? 'border-[#C1B4FF]/40 bg-[#C1B4FF]/5 text-[#C1B4FF]' : 'border-white/5 bg-white/5 text-white/30 hover:text-white/60'}`}
                     >
                         {type}
                     </button>
@@ -122,26 +122,26 @@ export const OrderTicket: React.FC = () => {
             {/* Inputs Grid */}
             <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
-                    <label htmlFor="volume-input" className="text-[10px] uppercase text-white/30 font-medium tracking-wider">Volume (Lots)</label>
+                    <label htmlFor="volume-input" className="text-[10px] text-white/30 font-medium">Volume (Lots)</label>
                     <input
                         id="volume-input"
                         type="number"
                         value={volume}
                         onChange={(e) => setVolume(e.target.value)}
-                        className="bg-black/40 border border-white/10 rounded-sm p-2 text-right font-mono text-[11px] text-white/80 outline-none focus:border-white/30"
+                        className="bg-black/20 border border-white/5 rounded-sm p-2 text-right text-[11px] text-white/80 outline-none focus:border-[#C1B4FF]/40"
                     />
                 </div>
 
                 {orderType !== 'MARKET' && (
                     <div className="flex flex-col gap-1.5 flex-1 transition-all duration-300">
-                        <label htmlFor="price-input" className="text-[10px] uppercase text-white/30 font-medium tracking-wider">Order Price</label>
-                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'limitPrice' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/10 bg-black/40'}`}>
+                        <label htmlFor="price-input" className="text-[10px] text-white/30 font-medium">Order Price</label>
+                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'limitPrice' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/5 bg-black/20'}`}>
                             <input
                                 id="price-input"
                                 type="number"
                                 value={price}
                                 onChange={(e) => setPrice(e.target.value)}
-                                className="w-full bg-transparent p-2 text-right font-mono text-[11px] text-white/80 outline-none"
+                                className="w-full bg-transparent p-2 text-right text-[11px] text-white/80 outline-none"
                                 placeholder="0.00000"
                             />
                             <button
@@ -157,14 +157,14 @@ export const OrderTicket: React.FC = () => {
 
                 <div className="flex gap-3">
                     <div className="flex flex-col gap-1.5 flex-1 transition-all duration-300">
-                        <label htmlFor="sl-input" className="text-[10px] uppercase text-white/30 font-medium tracking-wider">Stop Loss</label>
-                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'stopLoss' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/10 bg-black/40'}`}>
+                        <label htmlFor="sl-input" className="text-[10px] text-white/30 font-medium">Stop Loss</label>
+                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'stopLoss' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/5 bg-black/20'}`}>
                             <input
                                 id="sl-input"
                                 type="number"
                                 value={stopLoss}
                                 onChange={(e) => setStopLoss(e.target.value)}
-                                className="w-full bg-transparent p-2 text-right font-mono text-[11px] text-white/80 outline-none"
+                                className="w-full bg-transparent p-2 text-right text-[11px] text-white/80 outline-none"
                                 placeholder="0.00000"
                             />
                             <button
@@ -178,14 +178,14 @@ export const OrderTicket: React.FC = () => {
                     </div>
 
                     <div className="flex flex-col gap-1.5 flex-1 transition-all duration-300">
-                        <label htmlFor="tp-input" className="text-[10px] uppercase text-white/30 font-medium tracking-wider">Take Profit</label>
-                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'takeProfit' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/10 bg-black/40'}`}>
+                        <label htmlFor="tp-input" className="text-[10px] text-white/30 font-medium">Take Profit</label>
+                        <div className={`relative flex items-center border rounded-sm transition-all ${uiState.pickingPriceFor === 'takeProfit' ? 'border-[#C1B4FF] ring-1 ring-[#C1B4FF]/20 shadow-[0_0_10px_rgba(193,180,255,0.1)]' : 'border-white/5 bg-black/20'}`}>
                             <input
                                 id="tp-input"
                                 type="number"
                                 value={takeProfit}
                                 onChange={(e) => setTakeProfit(e.target.value)}
-                                className="w-full bg-transparent p-2 text-right font-mono text-[11px] text-white/80 outline-none"
+                                className="w-full bg-transparent p-2 text-right text-[11px] text-white/80 outline-none"
                                 placeholder="0.00000"
                             />
                             <button
@@ -204,7 +204,7 @@ export const OrderTicket: React.FC = () => {
             <button
                 onClick={handleSubmit}
                 disabled={!currentAccount}
-                className={`py-3 rounded-sm font-bold text-[11px] text-white shadow-lg transition-all active:scale-[0.98] ${accentColor} hover:brightness-110 disabled:opacity-50 mt-2`}
+                className={`py-3.5 rounded-sm font-bold text-[11px] text-white shadow-lg transition-all active:scale-[0.98] ${accentColor} hover:brightness-110 disabled:opacity-50 mt-2 tracking-widest uppercase`}
             >
                 {!currentAccount
                     ? "SELECT ACCOUNT TO TRADE"

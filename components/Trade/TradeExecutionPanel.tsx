@@ -6,7 +6,7 @@ import { SidebarSection } from '../ui/DataDisplay';
 
 export const TradeExecutionPanel: React.FC = () => {
     return (
-        <div className="flex flex-col bg-surface mica text-white py-4 gap-6">
+        <div className="flex flex-col text-white py-4 gap-6">
 
 
             <SidebarSection title="Order Ticket" hideBorder>
