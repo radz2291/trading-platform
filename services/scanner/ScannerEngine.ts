@@ -12,6 +12,7 @@ export class ScannerEngineService {
     private activeScanners: ActiveScanner[] = [];
     private isRunning: boolean = false;
     private isProcessing: boolean = false;
+    private onProcessingChange: ((isProcessing: boolean) => void) | null = null;
     private lastLiveScan: number = 0;
     private readonly LIVE_SCAN_INTERVAL = 5000; // 5 seconds
     private pendingScanState: { watchlist: string[], currentTime: number, isPlaying: boolean } | null = null;
@@ -54,6 +55,17 @@ export class ScannerEngineService {
         this.listeners.forEach(l => l(result));
     }
 
+    public setProcessingListener(listener: (isProcessing: boolean) => void) {
+        this.onProcessingChange = listener;
+    }
+
+    public forceScan() {
+        if (!this.core) return;
+        const state = this.core.getState();
+        // Force scan ignores the live throttle but respects the gate
+        this.runScanCycle(state.watchlist, state.currentTime, state.isPlaying, true);
+    }
+
     public async start() {
         if (this.isRunning) return;
         this.isRunning = true;
@@ -74,7 +86,7 @@ export class ScannerEngineService {
         }
     }
 
-    private async runScanCycle(watchlist: string[], currentTime: number, isPlaying: boolean) {
+    private async runScanCycle(watchlist: string[], currentTime: number, isPlaying: boolean, force: boolean = false) {
         if (!this.core) return;
 
         if (this.isProcessing) {
@@ -86,7 +98,7 @@ export class ScannerEngineService {
         // Throttling for Live mode (Non-replay)
         // Optimization: If isPlaying is false, we only throttle if we haven't just transitioned 
         // from a playing state. This ensures a "Final" scan on pause is always immediate.
-        if (!isPlaying) {
+        if (!isPlaying && !force) {
             const now = Date.now();
             if (now - this.lastLiveScan < this.LIVE_SCAN_INTERVAL) {
                 // However, we still want to store it in case it's the absolutely final pulse
@@ -99,6 +111,7 @@ export class ScannerEngineService {
         if (this.activeScanners.length === 0 || watchlist.length === 0) return;
 
         this.isProcessing = true;
+        this.onProcessingChange?.(true);
 
         try {
             // Execute scanners per instance
@@ -139,6 +152,7 @@ export class ScannerEngineService {
             await Promise.all(tasks);
         } finally {
             this.isProcessing = false;
+            this.onProcessingChange?.(false);
 
             // Handle pending scan if one arrived while we were busy
             if (this.pendingScanState) {

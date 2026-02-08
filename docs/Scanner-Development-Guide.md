@@ -1,4 +1,4 @@
-# 📡 Scanner Development Guide (v2.0)
+# 📡 Scanner Development Guide (v2.5)
 
 This guide provides the technical blueprint for creating high-performance, visually expressive scanners within the Industrial Trading Platform. It is designed specifically for AI-driven development.
 
@@ -16,8 +16,11 @@ The scanner system operates on a **Decoupled Plugin Architecture**:
 ## � The Heartbeat (Scanner Lifecycle)
 
 Understanding the lifecycle is critical for writing efficient scanners:
--   **Execution Interval**: The engine triggers the `run()` function every **5 seconds** (Default).
--   **Stateless Execution**: Each `run()` call should be treated as a fresh pass. Do not rely on local variables inside the scanner file to persist state between ticks (use external state patches if required).
+-   **Execution Interval**: In **Live Mode**, the engine triggers the `run()` function every **5 seconds** (Heartbeat).
+-   **Replay Synchronization**: In **Replay Mode**, the engine pulses as fast as the gate allows, staying 1:1 with the engine clock.
+-   **Processing Gate**: The engine uses a non-blocking gate. If a `run()` call takes longer than the tick interval (common at 100x speed), the engine will skip intermediate pulses to keep the UI fluid.
+-   **Pending Queue**: To ensure accuracy, the engine "waitlists" the latest pulse arrived during a busy cycle. A final scan is **guaranteed** when the replay is paused or stopped.
+-   **Stateless Execution**: Each `run()` call should be treated as a fresh pass. Do not rely on local variables inside the scanner file to persist state between ticks.
 -   **Configuration Persistence**: The `ScannerAPI` provides the latest user-defined settings for that specific instance on every tick.
 
 ---
@@ -235,17 +238,44 @@ const RsiScanner: UniversalScannerPlugin = {
 
 ---
 
-## 🛠️ Registering the Scanner
-To make the scanner available in the UI, add it to the `ScannerRegistry`:
+## 🛠️ Registering & Discovery
 
+The platform uses **Automatic Discovery** for scanners. There is no need to manually import your scanner into a central list.
+
+1.  **Location**: Place your scanner file in the `scanners/` directory (e.g., `scanners/MyNewScanner.ts`).
+2.  **Export**: Ensure you use a **Default Export** for your plugin object.
+3.  **Discovery**: The `ScannerRegistry` uses `import.meta.glob` to find and load all files at runtime.
+
+### 🛡️ Schema Validation
+To maintain platform stability, the registry performs a **Production-Grade Audit** on every discovered plugin. A plugin will only be registered if it contains:
+-   A valid `metadata` block with `id` and `name`.
+-   A `run()` function that returns a `Promise`.
+
+If your scanner is missing from the UI, check the developer console for `[ScannerRegistry] Skipping malformed plugin` warnings.
+
+---
+
+## 🧪 Testing & Verification
+
+For high-performance scanners, automated testing is essential to ensure reliability under high-speed replay (10x - 100x).
+
+### 1. Engine Reliability Testing
+Reference `services/scanner/ScannerEngine.test.ts` for patterns on testing the internal gating and queueing logic.
+- **Fake Timers**: Use `vi.useFakeTimers()` to simulate rapid engine pulses.
+- **Async Gating**: Verify that overlapping `runScanCycle` calls are correctly queued and that only the *latest* state is processed at the end of a busy cycle.
+
+### 2. Plugin Logic Testing
+You can test your scanner's `run()` function in isolation by mocking the `api` object:
 ```typescript
-// services/scanner/ScannerRegistry.ts
-import { RsiScanner } from '../../scanners/RsiScanner';
-
-export const ScannerRegistry = {
-    getAvailableScanners: () => [
-        RsiScanner,
-        // Add new scanners here
-    ]
-};
+it('should emit bullish signal when RSI < 30', async () => {
+    const mockEmit = vi.fn();
+    const api = {
+        getWatchlist: () => ['BTC'],
+        getCandles: () => [/* mocked candles */],
+        utils: { rsi: () => [25] },
+        emit: mockEmit
+    };
+    await MyScanner.run(api as any);
+    expect(mockEmit).toHaveBeenCalledWith(expect.objectContaining({ signal: 'BULLISH' }));
+});
 ```

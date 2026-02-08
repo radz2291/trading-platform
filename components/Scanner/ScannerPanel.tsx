@@ -1,8 +1,7 @@
 import React from 'react';
 import { useScanner } from '../../context/ScannerContext';
-import { SidebarSection } from '../ui/DataDisplay';
 import { ScannerRegistry } from '../../services/scanner/ScannerRegistry';
-import { Plus, Search, Activity } from 'lucide-react';
+import { Plus, Search, Activity, RotateCcw } from 'lucide-react';
 import { ScannerInstanceTable } from './ScannerInstanceTable';
 
 /**
@@ -11,7 +10,7 @@ import { ScannerInstanceTable } from './ScannerInstanceTable';
  * Renders UI dynamically based on scanner config schemas.
  */
 export const ScannerPanel: React.FC = () => {
-    const { activeScanners, addScanner } = useScanner();
+    const { activeScanners, addScanner, isScanning, forceScan } = useScanner();
     const [isAdding, setIsAdding] = React.useState(false);
     const [searchQuery, setSearchQuery] = React.useState('');
 
@@ -27,7 +26,23 @@ export const ScannerPanel: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col text-[11px] font-normal text-white/80 py-4 gap-6">
+        <div className="flex flex-col text-[11px] font-normal text-white/80 py-4 gap-4">
+
+            {/* Panel Header */}
+            <div className="px-5 flex items-center justify-between border-b border-white/5 pb-3">
+                <div className="flex items-center gap-2">
+                    <Activity size={14} className="text-[#C1B4FF]" />
+                    <span className="font-bold tracking-widest text-white/40 uppercase text-[9px]">Scanner Workspace</span>
+                </div>
+                <button
+                    onClick={() => forceScan()}
+                    disabled={isScanning}
+                    className={`p-1.5 rounded-sm bg-white/5 border border-white/10 hover:bg-white/10 transition-all ${isScanning ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    title="Force Refresh Scanners"
+                >
+                    <RotateCcw size={12} className={`${isScanning ? 'animate-spin' : ''} text-white/60`} />
+                </button>
+            </div>
 
             {/* Market Workspace (Categorical Tables) */}
             <div className="pt-2">

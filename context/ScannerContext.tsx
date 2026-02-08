@@ -11,12 +11,14 @@ interface ScannerContextType {
     snapshots: Record<string, Record<string, ScannerResult>>;
     activeScanners: ActiveScanner[];
     watchlist: string[];
+    isScanning: boolean;
     addScanner: (pluginId: string) => void;
     removeScanner: (instanceId: string) => void;
     updateScannerSettings: (instanceId: string, settings: Partial<Record<string, any>>) => void;
     clearResults: () => void;
     startScanner: () => void;
     stopScanner: () => void;
+    forceScan: () => void;
 }
 
 const ScannerContext = createContext<ScannerContextType | undefined>(undefined);
@@ -97,10 +99,12 @@ export const ScannerProvider: React.FC<{ children: ReactNode }> = ({ children })
     }, [activeScanners]);
 
     const [watchlist, setWatchlist] = useState<string[]>([]);
+    const [isScanning, setIsScanning] = useState(false);
 
     useEffect(() => {
         if (!core) return;
         ScannerEngine.setCore(core);
+        ScannerEngine.setProcessingListener(setIsScanning);
 
         // Initial watchlist
         setWatchlist(core.getState().watchlist);
@@ -150,18 +154,21 @@ export const ScannerProvider: React.FC<{ children: ReactNode }> = ({ children })
     const clearResults = () => setResults([]);
     const startScanner = () => ScannerEngine.start();
     const stopScanner = () => ScannerEngine.stop();
+    const forceScan = () => ScannerEngine.forceScan();
 
     const value = {
         results,
         snapshots,
         activeScanners,
         watchlist,
+        isScanning,
         addScanner,
         removeScanner,
         updateScannerSettings,
         clearResults,
         startScanner,
-        stopScanner
+        stopScanner,
+        forceScan
     };
 
     return (
