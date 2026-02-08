@@ -41,7 +41,7 @@ export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 // Session Persistence Helpers
 // =============================================================================
 
-const loadSessionState = (): { symbol: string; timeframe: Timeframe } => {
+export const loadSessionState = (): { symbol: string; timeframe: Timeframe } => {
     try {
         const symbol = localStorage.getItem(STORAGE_KEYS.CURRENT_SYMBOL) || DEFAULT_SYMBOL;
         const timeframe = (localStorage.getItem(STORAGE_KEYS.CURRENT_TIMEFRAME) as Timeframe) || DEFAULT_TIMEFRAME;
@@ -70,6 +70,7 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { core } = useEngine();
+    const hasInitializedAssets = React.useRef(false);
     const [state, setState] = useState<DataState>(() => {
         const { symbol, timeframe } = loadSessionState();
         return {
@@ -105,9 +106,12 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             // Core logic manages data. Passing limit might be a future enhancement. 
             // For now, hydration loads standard history.
 
-            // We check if data exists by asking the engine boundaries or just hydrating.
-            await core.hydrate(symbol, tf);
+            // 1. Check if engine already has this data (Hydrated in RAM)
+            if (!core.isHydrated(symbol, tf)) {
+                await core.hydrate(symbol, tf);
+            }
 
+            // 2. Headless Engine Boundary Check
             const boundaries = core.getBoundaries(symbol);
             if (!boundaries.first) {
                 console.log(`[DataContext] No cached data for ${symbol} ${tf}, triggering sync...`);
@@ -212,6 +216,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [core]);
 
     const setSymbol = useCallback((currentSymbol: string) => {
+        // Critical: Update Core's master symbol immediately for priority handling
+        core.setMasterSymbol(currentSymbol);
+
         setState(prev => {
             saveSessionState(currentSymbol, prev.currentTimeframe);
             return { ...prev, currentSymbol };
@@ -224,7 +231,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             priority: 'realtime'
         });
         loadHistory(currentSymbol, state.currentTimeframe);
-    }, [loadHistory, state.currentTimeframe]);
+    }, [loadHistory, state.currentTimeframe, core]);
 
     const setTimeframe = useCallback((currentTimeframe: Timeframe) => {
         setState(prev => {
@@ -243,8 +250,23 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // Initial load and Sync Observation
     useEffect(() => {
         const init = async () => {
-            await loadAssets();
+            // Ensure Core knows the active symbol immediately
+            core.setMasterSymbol(state.currentSymbol);
+
+            // 1. Critical Path: Load History for Chart (Local DB)
+            // Fire immediately so the chart gets data ASAP
             loadHistory(state.currentSymbol, state.currentTimeframe);
+
+            // 2. Secondary Path: Load Assets (MetaAPI Connection)
+            // Defer this to avoid CPU/Network contention during initial render.
+            // This ensures the "First Paint" of the chart is smooth.
+            if (!hasInitializedAssets.current) {
+                hasInitializedAssets.current = true;
+                setTimeout(() => {
+                    console.log('[DataContext] Lazy-loading assets/broker connection...');
+                    loadAssets();
+                }, 2000);
+            }
         };
         init();
 

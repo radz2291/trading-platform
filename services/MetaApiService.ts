@@ -9,6 +9,8 @@ export class MetaApiService {
     public readonly token: string;
     private db: AraDatabase;
     private connection: any;
+    private connectPromise: Promise<void> | null = null;
+    private rpcPromise: Promise<any> | null = null;
 
     constructor(token: string, accountId: string, db: AraDatabase) {
         this.token = token;
@@ -26,39 +28,97 @@ export class MetaApiService {
         }
     }
 
-    async connect() {
-        if (this.account) return;
-        try {
-            this.account = await this.api.metatraderAccountApi.getAccount(this.accountId);
+    async connect(): Promise<void> {
+        if (this.connectPromise) return this.connectPromise;
 
-            if (this.account.state !== 'DEPLOYED') {
-                console.log('MetaAPI: Deploying account...');
-                await this.account.deploy();
+        this.connectPromise = (async () => {
+            try {
+                // If we have a valid RPC connection, we are good.
+                if (this.connection && this.connection.isOpen) return;
+
+                if (!this.account) {
+                    this.account = await this.api.metatraderAccountApi.getAccount(this.accountId);
+                }
+
+                if (this.account.state !== 'DEPLOYED') {
+                    console.log('MetaAPI: Deploying account...');
+                    await this.account.deploy();
+                }
+
+                console.log('MetaAPI: Waiting for connection...');
+
+                // Retry logic for connection to broker
+                let connected = false;
+                let attempts = 0;
+                const maxAttempts = 3;
+
+                while (!connected && attempts < maxAttempts) {
+                    try {
+                        await this.account.waitConnected();
+                        connected = true;
+                    } catch (err: any) {
+                        attempts++;
+                        const isNoBroker = err.message?.includes('not connected to broker');
+
+                        console.warn(`MetaAPI: Connection attempt ${attempts}/${maxAttempts} failed${isNoBroker ? ' (Not connected to broker)' : ''}.`);
+
+                        if (attempts >= maxAttempts) throw err;
+                        await new Promise(resolve => setTimeout(resolve, 3000));
+                    }
+                }
+
+                // Initialize the shared RPC connection
+                await this.getRpcConnection();
+
+                console.log('MetaAPI: Connected successfully.');
+            } catch (error: any) {
+                this.connectPromise = null; // Reset on failure to allow retry
+
+                if (error.name === 'TimeoutError' || error.message?.includes('TimeoutError')) {
+                    console.warn('MetaAPI: Connection timed out. The app will continue in offline/cached mode.');
+                    return;
+                }
+                console.error('MetaAPI Connection Error:', error);
+                throw error;
             }
+        })();
 
-            console.log('MetaAPI: Waiting for connection...');
-            await this.account.waitConnected();
-
-            // Initialize the shared RPC connection
-            await this.getRpcConnection();
-
-            console.log('MetaAPI: Connected successfully.');
-        } catch (error) {
-            console.error('MetaAPI Connection Error:', error);
-            throw error;
-        }
+        return this.connectPromise;
     }
 
     private async getRpcConnection() {
         if (!this.account) await this.connect();
+        if (this.rpcPromise) return this.rpcPromise;
 
-        if (!this.connection) {
-            this.connection = this.account.getRPCConnection();
-            await this.connection.connect();
-            await this.connection.waitSynchronized();
-        }
+        this.rpcPromise = (async () => {
+            try {
+                if (!this.connection) {
+                    this.connection = this.account.getRPCConnection();
 
-        return this.connection;
+                    let rpcConnected = false;
+                    let rpcAttempts = 0;
+                    while (!rpcConnected && rpcAttempts < 3) {
+                        try {
+                            await this.connection.connect();
+                            await this.connection.waitSynchronized();
+                            rpcConnected = true;
+                        } catch (err: any) {
+                            rpcAttempts++;
+                            console.warn(`MetaAPI: RPC Sync attempt ${rpcAttempts}/3 failed: ${err.message}`);
+                            if (rpcAttempts >= 3) throw err;
+                            await new Promise(resolve => setTimeout(resolve, 3000));
+                        }
+                    }
+                }
+                return this.connection;
+            } catch (err) {
+                this.rpcPromise = null;
+                this.connectPromise = null; // Also reset outer connect to force full clean restart if RPC fails
+                throw err;
+            }
+        })();
+
+        return this.rpcPromise;
     }
 
     /**
@@ -143,9 +203,16 @@ export class MetaApiService {
     }
 
     async getSymbols(): Promise<string[]> {
-        const connection = await this.getRpcConnection();
-        const symbols = await connection.getSymbols();
-        return symbols;
+        try {
+            const connection = await this.getRpcConnection();
+            const symbols = await connection.getSymbols();
+            return symbols;
+        } catch (error) {
+            console.warn('MetaAPI: Failed to fetch symbols (Timeout/Network). Returning empty list.', error);
+            // Return empty list so the app doesn't crash. 
+            // The user will see locally cached assets only.
+            return [];
+        }
     }
 
     async getSymbolSpecification(symbol: string) {

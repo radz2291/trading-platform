@@ -43,6 +43,15 @@ export const useChartSubscription = ({
     // Internal refs removed in favor of passed refs
 
 
+    const [renderVersion, redraw] = React.useReducer(x => x + 1, 0);
+
+    // 1. Core Subscription: Trigger redraw when engine state changes (e.g. hydration complete)
+    useEffect(() => {
+        return core.subscribe(() => {
+            redraw();
+        });
+    }, [core]);
+
     React.useLayoutEffect(() => {
         if (!isChartReady || !chartRef.current || !seriesRef.current) return;
 
@@ -119,10 +128,10 @@ export const useChartSubscription = ({
         replayState.isReplayMode,
         replayState.currentTime,
         symbol,
-        uiState.followMode, // Re-run if follow mode toggled
+        uiState.followMode,
         timeframe,
         core,
-        isChartReady
+        isChartReady,
+        renderVersion
     ]);
-
 };

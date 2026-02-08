@@ -16,7 +16,7 @@ interface EngineContextType {
 const EngineContext = createContext<EngineContextType | undefined>(undefined);
 
 // Instantiate via Factory Pattern
-const globalCore = EngineFactory.createCore();
+export const globalCore = EngineFactory.createCore();
 
 export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 

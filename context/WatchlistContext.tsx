@@ -31,10 +31,20 @@ export const WatchlistProvider: React.FC<{ children: ReactNode }> = ({ children 
     // Automatic Hydration Bridge:
     // This ensures that any symbol in the DataInventory watchlist is 
     // also hydrated in the TradingEngineCore, making it visible to the Scanner.
+    const lastSyncedWatchlistRef = React.useRef<string>('');
+
     useEffect(() => {
-        if (state.watchlist.length > 0) {
-            console.log(`[WatchlistContext] Syncing Engine hydration for: ${state.watchlist.join(', ')}`);
-            core.initialize(state.watchlist, '1h');
+        const currentWatchlistStr = state.watchlist.slice().sort().join(',');
+
+        if (state.watchlist.length > 0 && currentWatchlistStr !== lastSyncedWatchlistRef.current) {
+            // Priority Optimization: Defer full watchlist hydration to allow 
+            // the active symbol (handled by DataContext) to load first.
+            const timer = setTimeout(() => {
+                console.log(`[WatchlistContext] Syncing Engine hydration for: ${state.watchlist.join(', ')}`);
+                core.initialize(state.watchlist, '1h');
+                lastSyncedWatchlistRef.current = currentWatchlistStr;
+            }, 2000); // Increased to 2s to ensure it really is background/idle
+            return () => clearTimeout(timer);
         }
     }, [core, state.watchlist]);
 

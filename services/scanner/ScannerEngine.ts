@@ -29,6 +29,7 @@ export class ScannerEngineService {
     }
 
     public setCore(core: TradingEngineCore) {
+        if (this.core === core) return;
         this.core = core;
         console.log('[ScannerEngine] Core Injected');
         // Trigger one immediate scan if already running and we have core
@@ -40,6 +41,7 @@ export class ScannerEngineService {
 
     // New method to set active scanners
     public setActiveScanners(scanners: ActiveScanner[]) {
+        if (JSON.stringify(this.activeScanners) === JSON.stringify(scanners)) return;
         this.activeScanners = scanners;
         console.log(`[ScannerEngine] Active scanners updated: ${scanners.length}`);
     }

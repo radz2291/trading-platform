@@ -38,9 +38,9 @@ export class AraDatabase extends Dexie {
         this.version(20).stores({
             candles: '++id, symbol, [symbol+timeframe], time'
         });
-        // v21 adds accounts table
-        this.version(21).stores({
-            candles: '++id, symbol, [symbol+timeframe], time',
+        // v22 adds composite index for performant history queries with limits
+        this.version(22).stores({
+            candles: '++id, symbol, [symbol+timeframe], [symbol+timeframe+time], time',
             accounts: '++id, name, updatedAt'
         });
     }
@@ -87,34 +87,28 @@ export class AraDatabase extends Dexie {
     }
 
     async getCandles(symbol: string, timeframe: string, limit?: number): Promise<Candle[]> {
+        // Optimized Index-based query
+        // We use [symbol+timeframe+time] to get sorted data directly from the DB.
+        // Dexie's 'between' with partial keys allows us to scope to the symbol+tf and then reverse/limit.
         const collection = this.candles
-            .where('[symbol+timeframe]')
-            .equals([symbol, timeframe])
+            .where('[symbol+timeframe+time]')
+            .between([symbol, timeframe, Dexie.minKey], [symbol, timeframe, Dexie.maxKey])
             .reverse();
 
-        // If limit is provided and > 0, apply it; otherwise fetch all
         const results = limit && limit > 0
             ? await collection.limit(limit).toArray()
             : await collection.toArray();
 
-        // Deduplicate by timestamp (keep latest entry for each time)
-        // This handles cases where bulkPut creates duplicates due to auto-increment key
-        const deduped = new Map<number, CachedCandle>();
-        for (const candle of results) {
-            // Map will overwrite older entries, keeping the last one seen
-            deduped.set(candle.time, candle);
-        }
-
-        return Array.from(deduped.values())
-            .sort((a, b) => a.time - b.time)
-            .map(c => ({
-                time: c.time,
-                open: c.open,
-                high: c.high,
-                low: c.low,
-                close: c.close,
-                volume: c.volume
-            }));
+        // Already sorted by time descending due to index + reverse.
+        // We still need to sort ascending for Lightweight Charts, but it's now on a small subset (limit).
+        return results.reverse().map(c => ({
+            time: c.time,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: c.volume
+        }));
     }
 
     /**

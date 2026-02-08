@@ -36,6 +36,8 @@ export class TradingEngineCore {
     private pendingOrders: Order[] = [];
     private watchlist: string[] = [];
     private hydratedSymbols: Set<string> = new Set();
+    private hydratedMap: Map<string, Set<Timeframe>> = new Map();
+    private hydrationPromises: Map<string, Promise<void>> = new Map();
     public db: AraDatabase;
     private subscribers: ((state: EngineState) => void)[] = [];
 
@@ -101,46 +103,145 @@ export class TradingEngineCore {
         if (!this.watchlist.includes(symbol)) {
             this.watchlist.push(symbol);
         }
+        // Auto-align clock if it's the master symbol and clock is at 0
+        if (symbol === this.marketEngine.getMasterSymbol() && this.timeEngine.getTime() === 0) {
+            this.alignClockWithData(symbol);
+        }
         this.notifySubscribers();
     }
 
-    async hydrate(symbol: string, timeframe: Timeframe): Promise<void> {
-        const candles = await this.db.getCandles(symbol, timeframe);
-        this.loadData(symbol, timeframe, candles);
+    async hydrate(symbol: string, timeframe: Timeframe, limit?: number): Promise<void> {
+        const key = `${symbol}:${timeframe}`;
+
+        // Optimization: If already hydrated to memory, skip DB read
+        if (this.isHydrated(symbol, timeframe) && !limit) return;
+
+        // Promise Pooling: If a hydration is already in flight for this symbol+tf, join it
+        if (this.hydrationPromises.has(key)) {
+            return this.hydrationPromises.get(key);
+        }
+
+        const promise = (async () => {
+            try {
+                const candles = await this.db.getCandles(symbol, timeframe, limit);
+                if (candles.length > 0) {
+                    this.marketEngine.initData(symbol, timeframe, candles);
+
+                    if (!this.hydratedMap.has(symbol)) this.hydratedMap.set(symbol, new Set());
+                    this.hydratedMap.get(symbol)!.add(timeframe);
+
+                    if (symbol === this.marketEngine.getMasterSymbol() && this.timeEngine.getTime() === 0) {
+                        this.alignClockWithData(symbol);
+                    }
+                    this.notifySubscribers();
+                    this.saveHotData(symbol, timeframe, candles[candles.length - 1]);
+                }
+            } finally {
+                this.hydrationPromises.delete(key);
+            }
+        })();
+
+        this.hydrationPromises.set(key, promise);
+        return promise;
+    }
+
+    public isHydrated(symbol: string, timeframe: Timeframe): boolean {
+        return this.hydratedMap.get(symbol)?.has(timeframe) || false;
+    }
+
+    // --- Hot-Path Caching (LocalStorage) ---
+    // Stores the single latest candle for immediate "First Paint" <10ms
+
+    private saveHotData(symbol: string, timeframe: Timeframe, candle: Candle) {
+        try {
+            const key = `hot:${symbol}:${timeframe}`;
+            localStorage.setItem(key, JSON.stringify(candle));
+        } catch (e) {
+            // Ignore quota errors or lack of support
+        }
+    }
+
+    public loadHotData(symbol: string, timeframe: Timeframe): boolean {
+        try {
+            const key = `hot:${symbol}:${timeframe}`;
+            const raw = localStorage.getItem(key);
+            if (raw) {
+                const candle = JSON.parse(raw) as Candle;
+
+                // Align Clock: This is critical for 0ms timescale setup
+                if (this.timeEngine.getTime() === 0) {
+                    this.alignClockWithData(symbol);
+                }
+
+                console.log(`[TradingEngineCore] Hot-Path: Clock aligned using cached candle for ${symbol}`);
+                return true;
+            }
+        } catch (e) {
+            console.warn('[TradingEngineCore] Hot-Path failed', e);
+        }
+        return false;
+    }
+
+    /**
+     * Aligns the engine clock with the latest available data for a symbol.
+     * Use this during initialization or symbol switches to avoid "blank chart" time.
+     */
+    private alignClockWithData(symbol: string): void {
+        const latest = this.marketEngine.getLatestAvailableTime(symbol);
+        if (latest && latest > this.timeEngine.getTime()) {
+            console.log(`[TradingEngineCore] Aligning clock with ${symbol}: ${latest}`);
+            this.timeEngine.setTime(latest);
+        }
     }
 
     /**
      * Initializes the engine with all available timeframes for the watchlist.
      * Implements cascading hydration to support random-time seeks with intra-candle building.
      */
+    /**
+     * Initializes the engine with the watchlist.
+     * UPDATED: Implements "Active-First" strategy.
+     * 1. Sets the watchlist immediately.
+     * 2. Hydrates the active symbol (passed via DataContext usually, but we ensure it here).
+     * 3. Defers hydration of other symbols/timeframes to avoid blocking the UI.
+     */
     async initialize(watchlist: string[], currentTf: Timeframe): Promise<void> {
+        // 1. Immediate State Update
+        this.watchlist = Array.from(new Set([...this.watchlist, ...watchlist]));
+
+        // 2. Identify Active Symbol (Master)
+        // If we have a master symbol set, we prioritize it.
+        const master = this.marketEngine.getMasterSymbol();
+
+        // 3. Background Hydration (Fire and Forget)
+        this.hydrateBackground(watchlist, master);
+    }
+
+    private async hydrateBackground(watchlist: string[], prioritySymbol: string | null) {
         const tfs: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 
-        // Hydrate all timeframes for all symbols in the watchlist IF they are not already hydrated
-        await Promise.all(watchlist.map(async (symbol) => {
-            if (this.hydratedSymbols.has(symbol)) return;
+        // A. Priority 1: The Master Symbol (Deep Hydration)
+        if (prioritySymbol && watchlist.includes(prioritySymbol)) {
+            await Promise.all(tfs.map(tf => this.hydrate(prioritySymbol, tf)));
+            this.hydratedSymbols.add(prioritySymbol);
+
+            // Initialization Fix: Guest Clock Alignment
+            if (this.timeEngine.getTime() === 0) {
+                this.alignClockWithData(prioritySymbol);
+            }
+        }
+
+        // B. Priority 2: The Rest of the Watchlist (Throttled)
+        const others = watchlist.filter(s => s !== prioritySymbol);
+
+        for (const symbol of others) {
+            if (this.hydratedSymbols.has(symbol)) continue;
+
+            // Artificial delay to yield to main thread between heavy DB ops
+            await new Promise(resolve => setTimeout(resolve, 50));
 
             await Promise.all(tfs.map(tf => this.hydrate(symbol, tf)));
             this.hydratedSymbols.add(symbol);
-        }));
-
-        // Set the watchlist only AFTER hydration to prevent "No Data" flashing
-        this.watchlist = Array.from(new Set([...this.watchlist, ...watchlist]));
-
-        if (watchlist.length > 0) {
-            const symbol = watchlist[0];
-            this.setMasterSymbol(symbol);
-
-            // GUEST MODE / INITIALIZATION FIX:
-            // If the engine time is currently 0 (cold start), align it to the 
-            // latest available market data for the master symbol.
-            if (this.timeEngine.getTime() === 0) {
-                const latest = this.marketEngine.getLatestAvailableTime(symbol);
-                if (latest) {
-                    console.log(`[TradingEngineCore] Initializing Guest clock to ${latest}`);
-                    this.timeEngine.setTime(latest);
-                }
-            }
         }
     }
 

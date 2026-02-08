@@ -41,8 +41,32 @@ export class MarketEngine {
         tfMap.set(timeframe, sliced);
     }
 
+    /**
+     * Fast-path for initial data loading.
+     * Assumes 'candles' are already sorted and deduplicated (from DB).
+     * Replaces existing data for this timeframe.
+     */
+    initData(symbol: string, timeframe: Timeframe, candles: Candle[]) {
+        if (!this.data.has(symbol)) {
+            this.data.set(symbol, new Map());
+        }
+
+        // Deduplicate before setting (safety for DB corruption or overlapping syncs)
+        const dedupMap = new Map<number, Candle>();
+        for (const c of candles) {
+            dedupMap.set(c.time, c);
+        }
+        const uniqueSorted = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
+
+        this.data.get(symbol)!.set(timeframe, uniqueSorted);
+    }
+
     setMasterSymbol(symbol: string) {
         this.masterSymbol = symbol;
+    }
+
+    getMasterSymbol(): string | null {
+        return this.masterSymbol;
     }
 
     /**

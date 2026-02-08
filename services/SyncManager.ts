@@ -197,7 +197,7 @@ export class SyncManager {
      * Bumps 1m sync for the symbol to 'realtime' priority.
      */
     ensureReplayFuel(symbol: string): void {
-        console.log(`[SyncManager] Ensuring replay fuel (1m) for ${symbol}`);
+        // console.log(`[SyncManager] Ensuring replay fuel (1m) for ${symbol}`);
         this.enqueue({
             symbol,
             timeframe: '1m',
@@ -246,7 +246,7 @@ export class SyncManager {
      * If symbol is undefined, a global mutation occurred.
      */
     notifyDataChanged(symbol?: string): void {
-        console.log(`[SyncManager] Data mutated: ${symbol || 'GLOBAL'}`);
+        // console.log(`[SyncManager] Data mutated: ${symbol || 'GLOBAL'}`);
         this.mutationListeners.forEach(listener => listener(symbol));
     }
 
