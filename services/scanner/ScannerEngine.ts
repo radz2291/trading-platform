@@ -11,6 +11,10 @@ export class ScannerEngineService {
     private unsubscribeCore: (() => void) | null = null;
     private activeScanners: ActiveScanner[] = [];
     private isRunning: boolean = false;
+    private isProcessing: boolean = false;
+    private lastLiveScan: number = 0;
+    private readonly LIVE_SCAN_INTERVAL = 5000; // 5 seconds
+    private pendingScanState: { watchlist: string[], currentTime: number, isPlaying: boolean } | null = null;
 
     // Injection for math/utils
     private utils = {
@@ -29,7 +33,7 @@ export class ScannerEngineService {
         // Trigger one immediate scan if already running and we have core
         if (this.isRunning) {
             const state = core.getState();
-            this.runScanCycle(state.watchlist, state.currentTime);
+            this.runScanCycle(state.watchlist, state.currentTime, state.isPlaying);
         }
     }
 
@@ -63,51 +67,66 @@ export class ScannerEngineService {
             // Subscribe to engine pulses
             this.unsubscribeCore = this.core.subscribe((state) => {
                 if (!this.isRunning) return;
-                this.runScanCycle(state.watchlist, state.currentTime);
+                this.runScanCycle(state.watchlist, state.currentTime, state.isPlaying);
             });
-
-            // Critical: One immediate scan with current state for instant feedback
-            const state = this.core.getState();
-            console.log(`[ScannerEngine] Triggering immediate scan for watchlist: ${state.watchlist.join(', ')}`); // Preserved original log
-            this.runScanCycle(state.watchlist, state.currentTime);
         } else {
             console.warn('[ScannerEngine] Start called but no Core injected yet.');
         }
     }
 
-    private runScanCycle(watchlist: string[], currentTime: number) {
+    private async runScanCycle(watchlist: string[], currentTime: number, isPlaying: boolean) {
         if (!this.core) return;
 
-        if (this.activeScanners.length === 0) {
+        if (this.isProcessing) {
+            // Buffer the latest state to scan as soon as the current one finishes
+            this.pendingScanState = { watchlist, currentTime, isPlaying };
             return;
         }
 
-        if (watchlist.length === 0) {
-            return;
+        // Throttling for Live mode (Non-replay)
+        // Optimization: If isPlaying is false, we only throttle if we haven't just transitioned 
+        // from a playing state. This ensures a "Final" scan on pause is always immediate.
+        if (!isPlaying) {
+            const now = Date.now();
+            if (now - this.lastLiveScan < this.LIVE_SCAN_INTERVAL) {
+                // However, we still want to store it in case it's the absolutely final pulse
+                this.pendingScanState = { watchlist, currentTime, isPlaying };
+                return;
+            }
+            this.lastLiveScan = now;
         }
 
-        // Standard timeframes to scan if plugin doesn't specify
-        const DEFAULT_SCAN_TFS = ['1m', '5m', '15m', '1h'] as const;
+        if (this.activeScanners.length === 0 || watchlist.length === 0) return;
 
-        // Execute scanners per instance
-        this.activeScanners.forEach(async (active) => {
-            const plugin = ScannerRegistry.getPlugin(active.pluginId) as any;
-            if (!plugin) return;
+        this.isProcessing = true;
 
-            // --- SUPPORT FOR UNIVERSAL SCANNER PLUGINS (v2.0) ---
-            if (typeof plugin.run === 'function') {
+        try {
+            // Execute scanners per instance
+            const tasks = this.activeScanners.map(async (active) => {
+                const plugin = ScannerRegistry.getPlugin(active.pluginId) as any;
+                if (!plugin || typeof plugin.run !== 'function') return;
+
                 try {
                     await plugin.run({
                         instanceId: active.instanceId,
                         settings: active.settings,
                         currentTime,
                         getWatchlist: () => watchlist,
-                        getCandles: (s: string, tf: any, c: number) => this.core!.getVisibleData(s, tf, currentTime).slice(-c),
+                        getCandles: (s: string, tf: any, c: number) => {
+                            if (!watchlist.includes(s)) return [];
+                            return this.core!.getVisibleData(s, tf, currentTime).slice(-c);
+                        },
                         emit: (results: ScannerResult | ScannerResult[]) => {
+                            const emitSingle = (r: ScannerResult) => {
+                                if (watchlist.includes(r.symbol)) {
+                                    this.emit({ ...r, timestamp: r.timestamp || currentTime });
+                                }
+                            };
+
                             if (Array.isArray(results)) {
-                                results.forEach(r => this.emit({ ...r, timestamp: r.timestamp || currentTime }));
+                                results.forEach(emitSingle);
                             } else {
-                                this.emit({ ...results, timestamp: results.timestamp || currentTime });
+                                emitSingle(results);
                             }
                         },
                         utils: this.utils
@@ -115,8 +134,23 @@ export class ScannerEngineService {
                 } catch (e) {
                     console.error(`[ScannerEngine] Universal Plugin ${plugin.metadata.id} failed`, e);
                 }
+            });
+
+            await Promise.all(tasks);
+        } finally {
+            this.isProcessing = false;
+
+            // Handle pending scan if one arrived while we were busy
+            if (this.pendingScanState) {
+                const next = this.pendingScanState;
+                this.pendingScanState = null;
+                // Defer to next tick to avoid deep recursion, 
+                // but ensures the final state is ALWAYS captured.
+                setTimeout(() => {
+                    this.runScanCycle(next.watchlist, next.currentTime, next.isPlaying);
+                }, 0);
             }
-        });
+        }
     }
 
     public stop() {

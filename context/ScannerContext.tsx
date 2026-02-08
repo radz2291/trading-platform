@@ -58,7 +58,7 @@ export const ScannerProvider: React.FC<{ children: ReactNode }> = ({ children })
                 return next;
             });
 
-            // 2. Update Results array (for History)
+            // 2. Update Results array (for History) - Capped and Sorted
             setResults(prev => {
                 const newResults = [...prev];
                 resultsBuffer.current.forEach(result => {
@@ -71,10 +71,12 @@ export const ScannerProvider: React.FC<{ children: ReactNode }> = ({ children })
                     }
                 });
 
+                // Clear buffer after processing
                 resultsBuffer.current.clear();
+
                 return newResults
-                    .sort((a, b) => a.symbol.localeCompare(b.symbol) || b.timeframe.localeCompare(a.timeframe))
-                    .slice(-500);
+                    .sort((a, b) => b.timestamp - a.timestamp) // Sort by newest first for history
+                    .slice(0, 500); // Only keep last 500 records
             });
         }, 200);
 
