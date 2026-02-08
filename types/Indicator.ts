@@ -67,12 +67,14 @@ export interface IndicatorResultItem {
     color?: string; // Legacy: Keep for backward compatibility or simple cases
     style?: IndicatorStyle; // New: Advanced styling
     title?: string;
+    showLastValue?: boolean; // Controls the visibility of the data label on the price scale
+    precision?: number; // Explicit precision for formatting
 
     // ... rest
 
 
     // Line / Histogram specific:
-    series?: { time: number; value: number }[];
+    series?: { time: number; value: number; color?: string }[];
 
     // Primitives specific:
     x1?: number; // Time (unix)

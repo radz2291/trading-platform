@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { IChartApi, ISeriesApi, LineSeries, HistogramSeries } from 'lightweight-charts';
 import { IndicatorRegistry } from '../../services/indicators/IndicatorRegistry';
 import { IndicatorResultItem } from '../../types/Indicator';
@@ -17,7 +17,7 @@ export const useIndicatorRenderer = (
     // Map<InstanceId, ISeriesApi<any>[]>
     const rendererState = useRef<Map<string, ISeriesApi<any>[]>>(new Map());
 
-    useEffect(() => {
+    React.useLayoutEffect(() => {
         if (!chartRef.current) return;
 
         const currentInstanceIds = new Set(activeIndicators.map(i => i.instanceId));
@@ -42,9 +42,14 @@ export const useIndicatorRenderer = (
             const targetPane = defaultPane === 'separate' ? nextSeparatePaneIndex++ : 0;
 
             const session = sessions.get(instanceId);
-            // If no results yet (worker busy), skip rendering updates but keep old ones visible logic?
-            // Actually if no session, we can't render.
-            if (!session || !session.results) return;
+            // If no results yet (worker busy or filtered out), clear existing series to prevent stale data
+            if (!session || !session.results) {
+                const existingSeries = rendererState.current.get(instanceId);
+                if (existingSeries) {
+                    existingSeries.forEach(s => s.setData([]));
+                }
+                return;
+            }
 
             let existingSeries = rendererState.current.get(instanceId);
 
@@ -60,6 +65,11 @@ export const useIndicatorRenderer = (
                             lineWidth: 2,
                             priceLineVisible: false,
                             lastValueVisible: false,
+                            priceFormat: {
+                                type: 'price',
+                                precision: item.precision || 2,
+                                minMove: 1 / Math.pow(10, item.precision || 2),
+                            }
                         });
                     } else if (item.type === 'histogram') {
                         series = chartRef.current!.addSeries(HistogramSeries, {
@@ -95,6 +105,20 @@ export const useIndicatorRenderer = (
                         options.lineStyle = item.style.lineStyle;
                     } else if (item.color) {
                         options.color = item.color;
+                    }
+
+                    if (item.precision !== undefined) {
+                        // LWC v4/v5: priceFormat cannot be updated via applyOptions usually, 
+                        // but let's try or we might need to recreate series if precision changes.
+                        // Actually, applyOptions DOES support priceFormat in some versions, but often it's static.
+                        // If it fails, we might need a stricter Check. 
+                        // For now, let's assume it's set on creation. If we need dynamic update, we'll need to check the docs.
+                        // Lightweight Charts 4.0+ allows updating priceFormat via applyOptions.
+                        options.priceFormat = {
+                            type: 'price',
+                            precision: item.precision,
+                            minMove: 1 / Math.pow(10, item.precision),
+                        };
                     }
 
                     s.applyOptions(options);

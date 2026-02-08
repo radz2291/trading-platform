@@ -6,6 +6,7 @@ import { IndicatorResultItem } from '../../types/Indicator';
 
 interface SessionState {
     lastTime: number;
+    timeframe: string;
     settings: any;
     results: IndicatorResultItem[]; // Store the LATEST calculation result
 }
@@ -56,8 +57,10 @@ export const useIndicatorSession = (symbol: string, timeframe: string) => {
 
                 const settingsChanged = session ? JSON.stringify(session.settings) !== JSON.stringify(settings) : false;
 
+                const timeframeChanged = session ? session.timeframe !== timeframe : false;
+
                 // A. INIT (Reset)
-                if (!session || lastCandleTime < session.lastTime || visibleData.length < 2 || settingsChanged) {
+                if (!session || lastCandleTime < session.lastTime || visibleData.length < 2 || settingsChanged || timeframeChanged) {
                     const context = {
                         symbol,
                         timeframe: timeframe as any,
@@ -67,10 +70,11 @@ export const useIndicatorSession = (symbol: string, timeframe: string) => {
                     result = await IndicatorEngine.initSession(instanceId, pluginId, context);
 
                     if (!session) {
-                        session = { lastTime: lastCandleTime, settings, results: [] };
+                        session = { lastTime: lastCandleTime, timeframe, settings, results: [] };
                         sessionRef.current.set(instanceId, session);
                     } else {
                         session.lastTime = lastCandleTime;
+                        session.timeframe = timeframe;
                         session.settings = settings;
                     }
                 }
@@ -104,8 +108,17 @@ export const useIndicatorSession = (symbol: string, timeframe: string) => {
         processIndicators();
     }, [uiState.activeIndicators, symbol, timeframe, dataVersion, core]);
 
+    // Filter out sessions that don't match the current timeframe
+    // This prevents stale data from the previous timeframe being displayed while the new one is calculating
+    const validSessions = new Map<string, SessionState>();
+    for (const [id, session] of sessionRef.current.entries()) {
+        if (session.timeframe === timeframe) {
+            validSessions.set(id, session);
+        }
+    }
+
     return {
-        sessions: sessionRef.current,
+        sessions: validSessions,
         version: resultVersion
     };
 };

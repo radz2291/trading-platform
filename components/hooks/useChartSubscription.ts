@@ -43,7 +43,7 @@ export const useChartSubscription = ({
     // Internal refs removed in favor of passed refs
 
 
-    useEffect(() => {
+    React.useLayoutEffect(() => {
         if (!isChartReady || !chartRef.current || !seriesRef.current) return;
 
         // Use Core Accessor instead of Array.length
@@ -82,7 +82,14 @@ export const useChartSubscription = ({
 
         const series = seriesRef.current;
 
-        if (instruction.type === 'SET' && instruction.data) {
+        // FIX: If major change (timeframe/symbol switch) and no data returned (NONE),
+        // we MUST clear the chart to prevent stale data from being displayed.
+        if (isMajorChange && instruction.type === 'NONE') {
+            series.setData([]);
+            prevLastTimeRef.current = 0;
+            prevDataLengthRef.current = 0;
+        }
+        else if (instruction.type === 'SET' && instruction.data) {
             series.setData(instruction.data);
             const last = instruction.data[instruction.data.length - 1];
             if (last) prevLastTimeRef.current = last.time;

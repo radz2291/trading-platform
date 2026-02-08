@@ -1,0 +1,144 @@
+//@version=5
+indicator("Better Volume 1.5", shorttitle="Better Volume 1.5", overlay=false, max_bars_back=5000)
+
+// ──────────────────── Inputs ─────────────────────
+
+// Input parameters for user customization
+NumberOfBars = input.int(0, title="Number of Bars (0 means all bars)")
+MAPeriod = input.int(14, title="Moving Average Period")      // Period for moving average calculation
+LookBack = input.int(20, title="LookBack Period")            // Period for highest/lowest calculations
+width1 = input.int(2, title="Volume Histogram Width")        // Line width for volume histogram
+width2 = input.int(2, title="Moving Average Width")          // Line width for moving average
+UseVisualAlert = input.bool(false, title="Use Visual Alert") // Toggle for visual alerts
+
+// ──────────────── Color Definitions ────────────────
+
+// Define the colors using RGB values (correctly named)
+colorMediumBlue = color.rgb(0, 0, 205)        // Medium Blue
+colorLightLavender = color.rgb(230, 230, 250)  // Light Lavender
+colorPurpleShade = color.rgb(230, 130, 238)    // Purple Shade
+colorDarkOrange = color.rgb(255, 140, 0)       // Dark Orange
+colorRed = color.rgb(255, 0, 0)                // Red
+colorLimeGreen = color.rgb(50, 205, 50)        // Lime Green
+
+// ──────────────── Initialize Variables ────────────────
+
+// Variables to track the current and previous bar colors
+var color barColor = colorLightLavender          // Initialize with neutral color
+prevBarColor = nz(barColor[1], colorLightLavender) // Previous bar color
+
+// ──────────────── Functions ────────────────
+
+// /**
+//  * Calculates the Simple Moving Average (SMA) of volume.
+//  *
+//  * @param _volume The volume series.
+//  * @param _period The period over which to calculate the SMA.
+//  * @return The SMA of the volume.
+//  */
+calcVolumeMA(_volume, _period) =>
+    ta.sma(_volume, _period)
+
+// /**
+//  * Determines the bar color based on specified conditions.
+//  *
+//  * @param _Value2 The product of volume and range.
+//  * @param _HiValue2 The highest Value2 over the LookBack period.
+//  * @param _Value3 The ratio of volume to range.
+//  * @param _HiValue3 The highest Value3 over the LookBack period.
+//  * @param _VolLowest The lowest volume over the last 20 bars.
+//  * @param _close The closing price.
+//  * @param _high The high price.
+//  * @param _low The low price.
+//  * @return The color representing the current bar's condition.
+//  */
+getBarColor(_Value2, _HiValue2, _Value3, _HiValue3, _VolLowest, _close, _high, _low) =>
+    // /*
+    // This function sets the bar color based on the following conditions:
+    // - Climax Churn (Lime Green): Both Value2 and Value3 are at their highest values.
+    // - Climax Low (Red): Value2 is at its highest, and the close is below the bar's midpoint.
+    // - High Churn (Dark Orange): Value3 is at its highest.
+    // - Climax High (Medium Blue): Value2 is at its highest, and the close is above the bar's midpoint.
+    // - Low Volume (Purple Shade): Volume is at its lowest over the past 20 bars.
+    // - Neutral (Light Lavender): None of the above conditions are met.
+    // */
+    var color _barColor = colorLightLavender  // Default to neutral color
+    if (_Value2 == _HiValue2) and (_Value3 == _HiValue3)
+        _barColor := colorLimeGreen          // Climax Churn
+    else if (_Value2 == _HiValue2) and (_close <= (_high + _low) / 2)
+        _barColor := colorRed                // Climax Low
+    else if (_Value3 == _HiValue3)
+        _barColor := colorDarkOrange         // High Churn
+    else if (_Value2 == _HiValue2) and (_close > (_high + _low) / 2)
+        _barColor := colorMediumBlue         // Climax High
+    else if (volume == _VolLowest)
+        _barColor := colorPurpleShade        // Low Volume
+    else
+        _barColor := colorLightLavender      // Neutral
+    _barColor
+
+// /**
+//  * Converts a color variable to its string representation for alerts.
+//  *
+//  * @param c The color to convert.
+//  * @return The string name of the color.
+//  */
+colorToString(c) =>
+    if (c == colorMediumBlue)
+        "Medium Blue"
+    else if (c == colorLightLavender)
+        "Light Lavender"
+    else if (c == colorPurpleShade)
+        "Purple Shade"
+    else if (c == colorDarkOrange)
+        "Dark Orange"
+    else if (c == colorRed)
+        "Red"
+    else if (c == colorLimeGreen)
+        "Lime Green"
+    else
+        "Unknown"
+
+// ──────────────── Main Calculations ────────────────
+
+// Calculate the range of each bar (High - Low)
+Range = high - low
+
+// Calculate Value2 and Value3 used for determining volume activity
+Value2 = volume * Range                      // Represents volume multiplied by price range
+Value3 = Range != 0 ? volume / Range : 0     // Avoid division by zero
+
+// Calculate highest Value2 and Value3 over the LookBack period
+HiValue2 = ta.highest(Value2, LookBack)      // Highest Value2 over LookBack period
+HiValue3 = ta.highest(Value3, LookBack)      // Highest Value3 over LookBack period
+
+// Calculate the lowest volume over the last 20 bars
+VolLowest = ta.lowest(volume, 20)            // Lowest volume over the last 20 bars
+
+// Determine the bar color based on the calculated values
+barColor := getBarColor(Value2, HiValue2, Value3, HiValue3, VolLowest, close, high, low)
+
+// ──────────────── Plotting ────────────────
+
+// Plot the volume histogram with the determined bar color
+plotVolume = volume
+plot(plotVolume, title="Volume", style=plot.style_columns, color=barColor, linewidth=width1)
+
+// Plot the moving average of volume
+v4 = calcVolumeMA(volume, MAPeriod)
+plot(v4, title="Volume MA", color=colorDarkOrange, linewidth=width2)
+
+// ──────────────── Alerts ────────────────
+
+// Generate visual alert when the bar color changes
+if (barColor != prevBarColor)
+    if (UseVisualAlert)
+        alert("BetterVolume - Color changed from " + colorToString(prevBarColor) + " to " + colorToString(barColor) + ".", alert.freq_once_per_bar)
+
+// Create an alert condition for server-side alerts with a constant message
+alertcondition(barColor != prevBarColor, title="Color Change", message="BetterVolume - Color changed.")
+
+// Update previous bar color for the next iteration
+prevBarColor := barColor
+
+// ──────────────── End of Script ────────────────
