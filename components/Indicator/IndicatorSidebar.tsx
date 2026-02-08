@@ -70,7 +70,7 @@ export const IndicatorSidebar: React.FC = () => {
                             </button>
                         </div>
                     ) : (
-                        <div className="p-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1 bg-black/40">
+                        <div className="p-2 border-t border-white/5 animate-in fade-in slide-in-from-top-1">
                             <div className="relative mb-2">
                                 <input
                                     autoFocus
@@ -86,7 +86,7 @@ export const IndicatorSidebar: React.FC = () => {
                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                                 </button>
                             </div>
-                            <div className="max-h-48 overflow-y-auto custom-scrollbar border border-white/5 rounded-sm bg-black/20">
+                            <div className="max-h-48 overflow-y-auto custom-scrollbar border border-white/5 rounded-sm">
                                 {availableIndicators.map(ind => (
                                     <button
                                         key={ind.id}

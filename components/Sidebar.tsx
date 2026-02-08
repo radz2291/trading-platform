@@ -12,7 +12,7 @@ import { TradeHistoryPanel } from './Trade/TradeHistoryPanel';
 import { AccountSelector } from './Trade/AccountSelector';
 
 import { IndicatorSidebar } from './Indicator/IndicatorSidebar';
-import { ScannerSidebar } from './Scanner/ScannerSidebar';
+import { ScannerPanel } from './Scanner/ScannerPanel';
 
 const TradeExecutionPanel = React.lazy(() => import('./Trade/TradeExecutionPanel').then(module => ({ default: module.TradeExecutionPanel })));
 
@@ -59,7 +59,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, isMobile }) =
                 ) : activeTab === 'indicators' ? (
                     <IndicatorSidebar />
                 ) : activeTab === 'scanner' ? (
-                    <ScannerSidebar />
+                    <ScannerPanel />
                 ) : null}
             </div>
 

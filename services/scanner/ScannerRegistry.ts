@@ -1,7 +1,7 @@
-import { ScannerPlugin } from '../../types/Scanner';
+import { UniversalScannerPlugin, ScannerMetadata } from '../../types/Scanner';
 
 class ScannerRegistryService {
-    private plugins: Map<string, ScannerPlugin> = new Map();
+    private plugins: Map<string, any> = new Map();
     private modules: Record<string, () => Promise<any>> = {};
     private initialized: Promise<void>;
     private isLoaded: boolean = false;
@@ -18,8 +18,8 @@ class ScannerRegistryService {
 
         for (const path in this.modules) {
             try {
-                const mod = await this.modules[path]() as { default: ScannerPlugin };
-                const plugin = mod.default;
+                const mod = await this.modules[path]() as any;
+                const plugin = mod.default || mod.PingScanner; // Handle various export styles
 
                 if (plugin && plugin.metadata) {
                     this.plugins.set(plugin.metadata.id, plugin);
@@ -36,15 +36,19 @@ class ScannerRegistryService {
         return this.initialized;
     }
 
-    public getPlugins(): ScannerPlugin[] {
+    public getPlugins(): UniversalScannerPlugin[] {
         if (!this.isLoaded) {
             console.warn('[ScannerRegistry] getPlugins called before initialization complete');
         }
         return Array.from(this.plugins.values());
     }
 
-    public getPlugin(id: string): ScannerPlugin | undefined {
+    public getPlugin(id: string): UniversalScannerPlugin | undefined {
         return this.plugins.get(id);
+    }
+
+    public getAvailableScanners(): ScannerMetadata[] {
+        return Array.from(this.plugins.values()).map(p => p.metadata);
     }
 }
 

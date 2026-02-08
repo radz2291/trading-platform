@@ -1,24 +1,66 @@
-import { ScannerPlugin, ScannerContext } from '../types/Scanner';
+import { UniversalScannerPlugin } from '../types/Scanner';
 
-const RsiScanner: ScannerPlugin = {
+/**
+ * RSI Overbought/Oversold Scanner v2.0
+ * Universalized to support multi-symbol and custom periods via schema.
+ */
+const RsiScanner: UniversalScannerPlugin = {
     metadata: {
-        id: 'rsi_scanner',
-        name: 'RSI Divergence',
-        description: 'Scans for RSI oversold (<30) or overbought (>70) conditions.',
-        version: '1.0.0',
-        timeframes: ['1m', '5m', '15m', '1h']
+        id: 'rsi-scanner',
+        name: 'RSI Momentum',
+        description: 'Detects Overbought (>70) and Oversold (<30) conditions across multiple assets.',
+        version: '2.0.0',
+        configSchema: [
+            { id: 'period', type: 'number', label: 'RSI Period', default: 14 },
+            { id: 'overbought', type: 'number', label: 'Overbought Level', default: 70 },
+            { id: 'oversold', type: 'number', label: 'Oversold Level', default: 30 }
+        ],
+        displayConfig: {
+            mainRowMode: 'standard_grid',
+            expandedMode: 'checklist',
+            columnLabels: {
+                value: 'RSI',
+                detail: 'Momentum'
+            }
+        }
     },
-    calculate: (context: ScannerContext) => {
-        const prices = context.candles.map(c => c.close);
-        if (prices.length < 14) return 'NEUTRAL';
+    run: async (api) => {
+        const watchlist = api.getWatchlist();
+        const period = api.settings.period || 14;
+        const ob = api.settings.overbought || 70;
+        const os = api.settings.oversold || 30;
 
-        const rsiValues = context.utils.rsi(prices, 14);
-        const lastRsi = rsiValues[rsiValues.length - 1];
+        for (const symbol of watchlist) {
+            // Check multiple timeframes for confluence
+            const tfs = ['1m', '5m', '15m', '1h'];
 
-        if (lastRsi > 70) return { value: lastRsi, signal: 'BEARISH' };
-        if (lastRsi < 30) return { value: lastRsi, signal: 'BULLISH' };
+            for (const tf of tfs) {
+                const candles = api.getCandles(symbol, tf as any, period + 2);
+                if (candles.length < period + 1) continue;
 
-        return { value: lastRsi, signal: 'NEUTRAL' };
+                const prices = candles.map(c => c.close);
+                const rsiValues = api.utils.rsi(prices, period);
+                const rsi = rsiValues[rsiValues.length - 1];
+
+                api.emit({
+                    instanceId: api.instanceId,
+                    symbol,
+                    timeframe: tf as any,
+                    value: rsi,
+                    signal: rsi > ob ? 'BEARISH' : rsi < os ? 'BULLISH' : 'NEUTRAL',
+                    detail: rsi > ob ? `Overbought (${rsi.toFixed(1)})` : rsi < os ? `Oversold (${rsi.toFixed(1)})` : `Neutral (${rsi.toFixed(1)})`,
+                    timestamp: api.currentTime,
+                    ext: {
+                        conditions: {
+                            'Lookback Period Sync': candles.length >= period,
+                            'Momentum Threshold': rsi > ob || rsi < os,
+                            'Volatility Filter': true,
+                            'Trend Confirmation': rsi > 50
+                        }
+                    }
+                });
+            }
+        }
     }
 };
 

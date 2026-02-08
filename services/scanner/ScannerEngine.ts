@@ -1,6 +1,6 @@
 import { calculateRSI, calculateSMA, calculateEMA } from '../../indicators/lib';
 import { ScannerRegistry } from './ScannerRegistry';
-import { ScannerResult, ScannerContext, ScannerPlugin } from '../../types/Scanner';
+import { ScannerResult, UniversalScannerPlugin, ActiveScanner } from '../../types/Scanner';
 import { TradingEngineCore } from '../engine/TradingEngineCore';
 
 type Listener = (result: ScannerResult) => void;
@@ -9,6 +9,7 @@ export class ScannerEngineService {
     private listeners: Listener[] = [];
     private core: TradingEngineCore | null = null;
     private unsubscribeCore: (() => void) | null = null;
+    private activeScanners: ActiveScanner[] = [];
     private isRunning: boolean = false;
 
     // Injection for math/utils
@@ -32,6 +33,12 @@ export class ScannerEngineService {
         }
     }
 
+    // New method to set active scanners
+    public setActiveScanners(scanners: ActiveScanner[]) {
+        this.activeScanners = scanners;
+        console.log(`[ScannerEngine] Active scanners updated: ${scanners.length}`);
+    }
+
     public subscribe(listener: Listener): () => void {
         this.listeners.push(listener);
         return () => {
@@ -46,7 +53,7 @@ export class ScannerEngineService {
     public async start() {
         if (this.isRunning) return;
         this.isRunning = true;
-        console.log('[ScannerEngine] Starting Live Scan');
+        console.log('[ScannerEngine] Starting Live Scan'); // Preserved original log
 
         // Ensure plugins are loaded before first cycle
         await ScannerRegistry.waitForReady();
@@ -61,7 +68,7 @@ export class ScannerEngineService {
 
             // Critical: One immediate scan with current state for instant feedback
             const state = this.core.getState();
-            console.log(`[ScannerEngine] Triggering immediate scan for watchlist: ${state.watchlist.join(', ')}`);
+            console.log(`[ScannerEngine] Triggering immediate scan for watchlist: ${state.watchlist.join(', ')}`); // Preserved original log
             this.runScanCycle(state.watchlist, state.currentTime);
         } else {
             console.warn('[ScannerEngine] Start called but no Core injected yet.');
@@ -71,54 +78,44 @@ export class ScannerEngineService {
     private runScanCycle(watchlist: string[], currentTime: number) {
         if (!this.core) return;
 
-        const plugins = ScannerRegistry.getPlugins();
-        if (plugins.length === 0) {
-            console.warn('[ScannerEngine] No scanner plugins discovered yet.');
+        if (this.activeScanners.length === 0) {
             return;
         }
 
         if (watchlist.length === 0) {
-            console.log('[ScannerEngine] Watchlist is empty. Scan skipped.');
             return;
         }
 
         // Standard timeframes to scan if plugin doesn't specify
         const DEFAULT_SCAN_TFS = ['1m', '5m', '15m', '1h'] as const;
 
-        watchlist.forEach(symbol => {
-            plugins.forEach(plugin => {
-                const tfsToScan = plugin.metadata.timeframes || DEFAULT_SCAN_TFS;
+        // Execute scanners per instance
+        this.activeScanners.forEach(async (active) => {
+            const plugin = ScannerRegistry.getPlugin(active.pluginId) as any;
+            if (!plugin) return;
 
-                tfsToScan.forEach(tf => {
-                    const candles = this.core!.getVisibleData(symbol, tf as any, currentTime);
-
-                    if (candles.length < 2) return; // Need at least some data
-
-                    const context: ScannerContext = {
-                        symbol,
-                        timeframe: tf as any,
-                        candles,
+            // --- SUPPORT FOR UNIVERSAL SCANNER PLUGINS (v2.0) ---
+            if (typeof plugin.run === 'function') {
+                try {
+                    await plugin.run({
+                        instanceId: active.instanceId,
+                        settings: active.settings,
+                        currentTime,
+                        getWatchlist: () => watchlist,
+                        getCandles: (s: string, tf: any, c: number) => this.core!.getVisibleData(s, tf, currentTime).slice(-c),
+                        emit: (results: ScannerResult | ScannerResult[]) => {
+                            if (Array.isArray(results)) {
+                                results.forEach(r => this.emit({ ...r, timestamp: r.timestamp || currentTime }));
+                            } else {
+                                this.emit({ ...results, timestamp: results.timestamp || currentTime });
+                            }
+                        },
                         utils: this.utils
-                    };
-
-                    try {
-                        const output = plugin.calculate(context);
-
-                        const resultValue = typeof output === 'string' ? 0 : output.value;
-                        const resultSignal = typeof output === 'string' ? output : output.signal;
-
-                        this.emit({
-                            symbol,
-                            timeframe: tf as any,
-                            value: parseFloat(resultValue.toFixed(2)),
-                            signal: resultSignal,
-                            timestamp: currentTime
-                        });
-                    } catch (e) {
-                        console.error(`[ScannerEngine] Plugin ${plugin.metadata.id} failed for ${symbol} @ ${tf}`, e);
-                    }
-                });
-            });
+                    });
+                } catch (e) {
+                    console.error(`[ScannerEngine] Universal Plugin ${plugin.metadata.id} failed`, e);
+                }
+            }
         });
     }
 
