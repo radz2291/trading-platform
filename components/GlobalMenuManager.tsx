@@ -14,7 +14,7 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
     isDrawingToolbarVisible,
     setIsDrawingToolbarVisible
 }) => {
-    const { state: dataState, setSymbol, setTimeframe } = useData();
+    const { state: dataState, setSymbol, setTimeframe, discoverAssets } = useData();
     const { state: uiState } = useUI();
     const { state: replayState, toggleReplay } = useReplay();
     const { watchlist } = useWatchlist();
@@ -42,30 +42,36 @@ export const GlobalMenuManager: React.FC<GlobalMenuManagerProps> = ({
                 <div className="relative">
                     <button
                         onClick={() => setActiveMenu(activeMenu === 'symbol' ? null : 'symbol')}
-                        disabled={dataState.isAssetsLoading}
-                        className="flex items-center gap-2 hover:bg-white/5 px-2 py-1 rounded transition-colors group disabled:opacity-50"
+                        className="flex items-center gap-2 hover:bg-white/5 px-2 py-1 rounded transition-colors group"
                     >
                         <div className="flex flex-col items-start leading-none">
                             <span className="text-[14px] font-bold text-white shrink-0">
-                                {dataState.isAssetsLoading ? 'Discovering...' : currentAsset.symbol}
+                                {currentAsset.symbol}
                             </span>
-                            {!dataState.isAssetsLoading && (
-                                <span className="text-[10px] text-white/40 font-medium">Market Active</span>
-                            )}
+                            <span className="text-[10px] text-white/40 font-medium">Market Active</span>
                         </div>
-                        {!dataState.isAssetsLoading && (
-                            <svg className={`w-3 h-3 text-white/20 group-hover:text-white/60 transition-transform ${activeMenu === 'symbol' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
-                        )}
+                        <svg className={`w-3 h-3 text-white/20 group-hover:text-white/60 transition-transform ${activeMenu === 'symbol' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
                     </button>
                     {activeMenu === 'symbol' && (
                         <div className="absolute top-11 left-0 w-48 mica border border-white/10 rounded-xl shadow-2xl py-1.5 z-[200] max-h-96 overflow-y-auto no-scrollbar">
-                            <div className="px-3 py-1 mb-1 border-b border-white/5">
+                            <div className="px-3 py-1 mb-1 border-b border-white/5 flex items-center justify-between">
                                 <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Watchlist ({watchlist.length})</span>
+                                {dataState.isAssetsLoading ? (
+                                    <div className="w-2 h-2 rounded-full bg-[#C1B4FF] animate-pulse" />
+                                ) : (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); discoverAssets(); }}
+                                        title="Refresh broker catalog"
+                                        className="text-white/20 hover:text-white/60"
+                                    >
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                                    </button>
+                                )}
                             </div>
                             {watchlistAssets.length === 0 ? (
                                 <div className="px-3 py-4 text-center">
                                     <span className="text-[10px] text-white/40 block mb-2">No symbols ready</span>
-                                    <p className="text-[10px] text-white/30">Use Data Hub to add symbols</p>
+                                    <p className="text-[10px] text-white/30">Select from Data Hub</p>
                                 </div>
                             ) : (
                                 watchlistAssets.map(asset => (

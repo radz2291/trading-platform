@@ -28,6 +28,7 @@ interface DataContextType {
     clearData: (symbol?: string) => Promise<void>;
     purgeOrphanedData: (watchlist: string[]) => Promise<void>;
     loadAssets: () => Promise<Asset[]>;
+    discoverAssets: () => Promise<Asset[]>;
     exportData: () => Promise<void>;
 }
 
@@ -157,9 +158,18 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [core]);
 
     const loadAssets = useCallback(async () => {
+        // High-speed call for watchlist/cached symbols
+        try {
+            return await core.dataInventory.loadAssets();
+        } catch (error) {
+            return [];
+        }
+    }, [core]);
+
+    const discoverAssets = useCallback(async () => {
         setState(prev => ({ ...prev, isAssetsLoading: true }));
         try {
-            const assets = await core.dataInventory.loadAssets();
+            const assets = await core.dataInventory.fetchDiscoveryAssets();
             setState(prev => ({ ...prev, isAssetsLoading: false }));
             return assets;
         } catch (error) {
@@ -309,8 +319,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         clearData,
         purgeOrphanedData,
         loadAssets,
+        discoverAssets,
         exportData
-    }), [state, setSymbol, setTimeframe, setChartLimit, loadHistory, downloadData, clearData, purgeOrphanedData, loadAssets, exportData]);
+    }), [state, setSymbol, setTimeframe, setChartLimit, loadHistory, downloadData, clearData, purgeOrphanedData, loadAssets, discoverAssets, exportData]);
 
     return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };

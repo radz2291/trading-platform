@@ -23,6 +23,18 @@ export class DataInventoryEngine {
         this.syncManager = syncManager;
         this.apiService = apiService;
         this.loadWatchlist();
+
+        // Instant Seed: Populate availableAssets from the loaded watchlist
+        // so that the UI can render the symbol picker even before the first API call.
+        if (this.watchlist.length > 0) {
+            this.availableAssets = this.watchlist.map(s => ({
+                id: s,
+                name: s.replace('.c', ''),
+                symbol: s,
+                price: 0,
+                change: 0
+            }));
+        }
     }
 
     getWatchlist(): string[] {
@@ -55,22 +67,70 @@ export class DataInventoryEngine {
         };
     }
 
+    /**
+     * Light-weight loading of assets currently in use (watchlist + DB cache).
+     * This is 100% offline-friendly and instantaneous.
+     */
     async loadAssets(): Promise<Asset[]> {
-        // Logic moved from DataContext.tsx
+        // 1. Seed from current watchlist
+        const watchlistAssets = this.watchlist.map(s => ({
+            id: s,
+            name: s.replace('.c', ''),
+            symbol: s,
+            price: 0,
+            change: 0
+        }));
+
+        // 2. Add symbols found in the local database
+        let dbAssets: Asset[] = [];
         try {
-            const symbols = await this.apiService.getSymbols();
-            this.availableAssets = symbols.map(s => ({
+            const dbSymbols = await this.apiService.getDbSymbols();
+            dbAssets = dbSymbols.filter(s => !this.watchlist.includes(s)).map(s => ({
                 id: s,
                 name: s.replace('.c', ''),
                 symbol: s,
                 price: 0,
                 change: 0
             }));
-            this.notifySubscribers();
+        } catch (e) {
+            console.warn('[DataInventoryEngine] DB symbol recovery failed', e);
+        }
+
+        this.availableAssets = [...watchlistAssets, ...dbAssets];
+        this.notifySubscribers();
+        return this.availableAssets;
+    }
+
+    /**
+     * Expensive "Discovery" call that fetches the full ~2000 broker symbols.
+     * Should only be called when search/add-symbol UI is active.
+     */
+    async fetchDiscoveryAssets(): Promise<Asset[]> {
+        try {
+            console.log('[DataInventoryEngine] Starting full symbol discovery...');
+            const symbols = await this.apiService.getSymbols();
+
+            if (symbols && symbols.length > 0) {
+                const discoveryAssets = symbols.map(s => ({
+                    id: s,
+                    name: s.replace('.c', ''),
+                    symbol: s,
+                    price: 0,
+                    change: 0
+                }));
+
+                // Intelligent Merge: Keep existing objects to preserve any local state, 
+                // append new ones.
+                const existingIds = new Set(this.availableAssets.map(a => a.id));
+                const newAssets = discoveryAssets.filter(a => !existingIds.has(a.id));
+
+                this.availableAssets = [...this.availableAssets, ...newAssets];
+                this.notifySubscribers();
+            }
             return [...this.availableAssets];
         } catch (error) {
-            console.error('[DataInventoryEngine] Failed to load assets:', error);
-            return [];
+            console.error('[DataInventoryEngine] Full discovery failed:', error);
+            return [...this.availableAssets];
         }
     }
 

@@ -43,6 +43,13 @@ export class AraDatabase extends Dexie {
             candles: '++id, symbol, [symbol+timeframe], [symbol+timeframe+time], time',
             accounts: '++id, name, updatedAt'
         });
+
+        // v23: Revert breaking PK change to restore app functionality
+        // We will handle deduplication in logic instead of schema constraints for now.
+        this.version(23).stores({
+            candles: '++id, symbol, [symbol+timeframe], [symbol+timeframe+time], time',
+            accounts: '++id, name, updatedAt'
+        });
     }
 
     // --- Account Management ---

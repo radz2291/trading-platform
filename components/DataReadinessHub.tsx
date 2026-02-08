@@ -37,8 +37,14 @@ const DataReadinessHub: React.FC = () => {
         fetchStats,
         watchlist,
         addToWatchlist,
-        removeFromWatchlist
+        removeFromWatchlist,
+        discoverAssets
     } = useLibraryManagement();
+
+    const handleAddSymbolClick = () => {
+        setIsAddingWatchlist(true);
+        discoverAssets(); // Multi-stage discovery: watchlist/DB first (immediate), then API
+    };
 
     // Custom Hook for Data Actions (Legacy hook, might need refactoring later but out of scope for now)
     const {
@@ -101,10 +107,11 @@ const DataReadinessHub: React.FC = () => {
                     {!isAddingWatchlist ? (
                         <div className="p-3 border-t border-white/[0.05] flex justify-center">
                             <button
-                                onClick={() => setIsAddingWatchlist(true)}
+                                onClick={handleAddSymbolClick}
                                 className="px-4 h-7 rounded-sm bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white transition-all flex items-center gap-2 text-[11px]"
                             >
                                 Add Symbol
+                                {state.isAssetsLoading && <div className="w-1.5 h-1.5 rounded-full bg-[#C1B4FF] animate-pulse ml-1" />}
                             </button>
                         </div>
                     ) : (

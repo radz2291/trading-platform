@@ -27,11 +27,12 @@ interface UseLibraryManagementReturn {
     watchlist: string[];
     addToWatchlist: (id: string) => void;
     removeFromWatchlist: (id: string) => void;
+    discoverAssets: () => Promise<any[]>;
 }
 
 export const useLibraryManagement = (): UseLibraryManagementReturn => {
     const { core } = useEngine();
-    const { state } = useData();
+    const { state, discoverAssets } = useData();
     const { watchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
 
     // UI State
@@ -129,6 +130,7 @@ export const useLibraryManagement = (): UseLibraryManagementReturn => {
         fetchStats,
         watchlist,
         addToWatchlist,
-        removeFromWatchlist
+        removeFromWatchlist,
+        discoverAssets
     };
 };

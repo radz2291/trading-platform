@@ -17,23 +17,8 @@ export class MarketEngine {
         const tfMap = this.data.get(symbol)!;
         const currentCandles = tfMap.get(timeframe) || [];
 
-        // Merge strategies:
-        // 1. Combine arrays
-        // 2. Sort by time
-        // 3. Deduplicate (using map by time)
-        // 4. Slice to MAX_CACHE_SIZE
-
-        const combined = [...currentCandles, ...candles];
-
-        // Deduplicate using Map (Last write wins for same timestamp)
-        const dedupMap = new Map<number, Candle>();
-        // Pre-sort is not strictly required for Dedup but good for stability if we cared about insertion order
-        // We will sort *after* dedup to ensure the final array is time-ordered
-        for (const c of combined) {
-            dedupMap.set(c.time, c);
-        }
-
-        const uniqueSorted = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
+        // Merge and Deduplicate
+        const uniqueSorted = this.deduplicateCandles([...currentCandles, ...candles]);
 
         // Apply Sliding Window: Keep only the latest MAX_CACHE_SIZE
         const sliced = uniqueSorted.slice(-this.MAX_CACHE_SIZE);
@@ -43,7 +28,6 @@ export class MarketEngine {
 
     /**
      * Fast-path for initial data loading.
-     * Assumes 'candles' are already sorted and deduplicated (from DB).
      * Replaces existing data for this timeframe.
      */
     initData(symbol: string, timeframe: Timeframe, candles: Candle[]) {
@@ -51,14 +35,22 @@ export class MarketEngine {
             this.data.set(symbol, new Map());
         }
 
-        // Deduplicate before setting (safety for DB corruption or overlapping syncs)
+        // Deduplicate before setting
+        const uniqueSorted = this.deduplicateCandles(candles);
+        this.data.get(symbol)!.set(timeframe, uniqueSorted);
+    }
+
+    private deduplicateCandles(candles: Candle[]): Candle[] {
+        if (!candles.length) return [];
+
         const dedupMap = new Map<number, Candle>();
         for (const c of candles) {
+            if (!c || typeof c.time !== 'number') continue;
+            // Last write wins for same timestamp
             dedupMap.set(c.time, c);
         }
-        const uniqueSorted = Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
 
-        this.data.get(symbol)!.set(timeframe, uniqueSorted);
+        return Array.from(dedupMap.values()).sort((a, b) => a.time - b.time);
     }
 
     setMasterSymbol(symbol: string) {

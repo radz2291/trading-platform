@@ -11,6 +11,7 @@ export class MetaApiService {
     private connection: any;
     private connectPromise: Promise<void> | null = null;
     private rpcPromise: Promise<any> | null = null;
+    private isResetting = false;
 
     constructor(token: string, accountId: string, db: AraDatabase) {
         this.token = token;
@@ -92,7 +93,7 @@ export class MetaApiService {
 
         this.rpcPromise = (async () => {
             try {
-                if (!this.connection) {
+                if (!this.connection || !this.connection.isOpen) {
                     this.connection = this.account.getRPCConnection();
 
                     let rpcConnected = false;
@@ -100,7 +101,12 @@ export class MetaApiService {
                     while (!rpcConnected && rpcAttempts < 3) {
                         try {
                             await this.connection.connect();
-                            await this.connection.waitSynchronized();
+
+                            // Vitality Check: Ensure the broker bridge is actually reachable.
+                            // We skip waitSynchronized() here because it's prone to TimeoutErrors 
+                            // and most RPC calls (symbols, history) don't strictly require it.
+                            await this.connection.getServerTime();
+
                             rpcConnected = true;
                         } catch (err: any) {
                             rpcAttempts++;
@@ -112,13 +118,62 @@ export class MetaApiService {
                 }
                 return this.connection;
             } catch (err) {
-                this.rpcPromise = null;
-                this.connectPromise = null; // Also reset outer connect to force full clean restart if RPC fails
+                this.handleConnectionFailure(err);
                 throw err;
             }
         })();
 
         return this.rpcPromise;
+    }
+
+    /**
+     * Defensive wrapper for all RPC calls.
+     * Handles transient "not connected to broker" TimeoutErrors with backoff.
+     */
+    private async withBrokerRetry<T>(operation: (connection: any) => Promise<T>): Promise<T> {
+        let attempts = 0;
+        const maxAttempts = 5; // Increased for more resilience during shaky periods
+
+        while (attempts < maxAttempts) {
+            try {
+                const connection = await this.getRpcConnection();
+                return await operation(connection);
+            } catch (err: any) {
+                attempts++;
+                const isBrokerError = err.message?.includes('not connected to broker') ||
+                    err.message?.includes('WebSocket is closed') ||
+                    err.name === 'TimeoutError';
+
+                if (isBrokerError && attempts < maxAttempts) {
+                    console.warn(`MetaAPI: RPC Operation failed (Attempt ${attempts}/${maxAttempts}). Resetting and retrying in ${3 * attempts}s...`);
+                    this.handleConnectionFailure(err);
+                    await new Promise(resolve => setTimeout(resolve, 3000 * attempts));
+                    continue;
+                }
+                throw err;
+            }
+        }
+        throw new Error('MetaAPI: Operation failed after multiple retries.');
+    }
+
+    private handleConnectionFailure(err: any) {
+        if (this.isResetting) return;
+        this.isResetting = true;
+
+        console.error('MetaAPI Connection/Sync Failure:', err.message || err);
+
+        // Reset promises to force full clean restart on next call
+        this.rpcPromise = null;
+        this.connectPromise = null;
+
+        if (this.connection) {
+            try {
+                this.connection.close();
+            } catch (ignore) { }
+            this.connection = null;
+        }
+
+        this.isResetting = false;
     }
 
     /**
@@ -204,25 +259,33 @@ export class MetaApiService {
 
     async getSymbols(): Promise<string[]> {
         try {
-            const connection = await this.getRpcConnection();
-            const symbols = await connection.getSymbols();
-            return symbols;
+            return await this.withBrokerRetry(async (conn) => {
+                return await conn.getSymbols();
+            });
         } catch (error) {
-            console.warn('MetaAPI: Failed to fetch symbols (Timeout/Network). Returning empty list.', error);
-            // Return empty list so the app doesn't crash. 
-            // The user will see locally cached assets only.
+            console.warn('MetaAPI: Failed to fetch symbols after retries. Returning empty list.');
             return [];
         }
     }
 
     async getSymbolSpecification(symbol: string) {
-        const connection = await this.getRpcConnection();
-        return await connection.getSymbolSpecification(symbol);
+        return await this.withBrokerRetry(async (conn) => {
+            return await conn.getSymbolSpecification(symbol);
+        });
     }
 
     async getAccountInformation() {
-        const connection = await this.getRpcConnection();
-        return await connection.getAccountInformation();
+        return await this.withBrokerRetry(async (conn) => {
+            return await conn.getAccountInformation();
+        });
+    }
+
+    /**
+     * Returns symbols that have cached data in the local database.
+     * Useful for offline fallback.
+     */
+    async getDbSymbols(): Promise<string[]> {
+        return await this.db.getAllSymbols();
     }
 }
 
