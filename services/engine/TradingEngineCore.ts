@@ -24,6 +24,8 @@ export interface ChartViewState {
     logicalRange: { from: number, to: number } | null;
 }
 
+import { HydrationEngine } from './HydrationEngine';
+
 export class TradingEngineCore {
     private timeEngine: TimeEngine;
     private marketEngine: MarketEngine;
@@ -31,6 +33,7 @@ export class TradingEngineCore {
     private portfolioEngine: PortfolioEngine;
     public dataInventory: DataInventoryEngine;
     public maintenance: MaintenanceEngine;
+    public hydrationEngine: HydrationEngine;
     public syncManager: SyncManager;
 
     private pendingOrders: Order[] = [];
@@ -47,6 +50,7 @@ export class TradingEngineCore {
         portfolioEngine: PortfolioEngine,
         dataInventoryEngine: DataInventoryEngine,
         maintenanceEngine: MaintenanceEngine,
+        hydrationEngine: HydrationEngine,
         timeEngine: TimeEngine,
         db: AraDatabase,
         syncManager: SyncManager
@@ -56,6 +60,7 @@ export class TradingEngineCore {
         this.portfolioEngine = portfolioEngine;
         this.dataInventory = dataInventoryEngine;
         this.maintenance = maintenanceEngine;
+        this.hydrationEngine = hydrationEngine;
         this.timeEngine = timeEngine;
         this.db = db;
         this.syncManager = syncManager;

@@ -30,6 +30,8 @@ interface UseLibraryManagementReturn {
     discoverAssets: () => Promise<any[]>;
 }
 
+// Module-level cache removed in favor of Core HydrationEngine
+
 export const useLibraryManagement = (): UseLibraryManagementReturn => {
     const { core } = useEngine();
     const { state, discoverAssets } = useData();
@@ -38,18 +40,25 @@ export const useLibraryManagement = (): UseLibraryManagementReturn => {
     // UI State
     const [searchQuery, setSearchQuery] = useState('');
     const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
+    // Initialize from Core Engine Cache
     const [allSymbolStats, setAllSymbolStats] = useState<Record<string, any>>({});
 
-    // Live DB Stats
+    // Live DB Stats - Passively observed
     const globalStats = useLiveQuery(async () => {
-        return await core.db.getGlobalStats();
-    }, [core]);
+        try {
+            return await core.db.getGlobalStats();
+        } catch (e) {
+            return undefined;
+        }
+    }, [core], core.hydrationEngine.getCachedGlobalStats());
 
-    // Memoized Symbols List
+    // Optimize: Seed the library list immediately from the Watchlist
     const librarySymbols = useMemo(() => {
-        const storedSymbols = globalStats?.symbols || [];
-        const uniqueSymbols = Array.from(new Set([...watchlist, ...storedSymbols]));
-        return uniqueSymbols.sort((a, b) => {
+        const baseSet = new Set(watchlist);
+        if (globalStats?.symbols) {
+            globalStats.symbols.forEach(s => baseSet.add(s));
+        }
+        return Array.from(baseSet).sort((a, b) => {
             const aActive = watchlist.includes(a);
             const bActive = watchlist.includes(b);
             if (aActive && !bActive) return -1;
@@ -58,7 +67,7 @@ export const useLibraryManagement = (): UseLibraryManagementReturn => {
         });
     }, [globalStats, watchlist]);
 
-    // Memoized Search Results
+    // Filter Search Results
     const filteredSearchResults = useMemo(() => {
         return state.availableAssets.filter(asset =>
             asset.symbol.toLowerCase().includes(searchQuery.toLowerCase()) &&
@@ -67,47 +76,56 @@ export const useLibraryManagement = (): UseLibraryManagementReturn => {
     }, [state.availableAssets, searchQuery, librarySymbols]);
 
     const fetchStats = useCallback(async (symbolId: string) => {
-        const stats = await core.db.getSymbolStats(symbolId);
-        setAllSymbolStats(prev => ({
-            ...prev,
-            [symbolId]: stats
-        }));
-    }, [core]);
+        // 1. Check if we already have it in local state
+        if (allSymbolStats[symbolId]) return;
 
-    // Reactive Listeners for Stats Updates
+        // 2. Ask Core Engine (Sync Cache)
+        const cached = core.hydrationEngine.getStats(symbolId);
+
+        if (cached) {
+            setAllSymbolStats(prev => ({ ...prev, [symbolId]: cached }));
+        }
+        // If not cached, getStats() already triggered a background fetch.
+        // We will receive it via the listener below eventually.
+    }, [core, allSymbolStats]);
+
+
+    // Reactive Listeners: Listen to Hydration Engine (via SyncManager mostly)
     useEffect(() => {
-        const unsubscribeSync = core.syncManager.onSyncComplete((symbol, _timeframe) => {
-            if (expandedSymbol && symbol === expandedSymbol) {
-                fetchStats(symbol);
+        // We can just listen to SyncManager for updates, as HydrationEngine also listens to it.
+        // OR we could expose an event from HydrationEngine.
+        // For now, let's keep listening to SyncManager as it is the source of truth for "Data Changed".
+
+        const unsubscribeSync = core.syncManager.onSyncComplete(async (symbol) => {
+            // When sync completes, HydrationEngine updates its cache.
+            // We can just grab it fresh.
+            const stats = await core.db.getSymbolStats(symbol); // Or ask engine
+            setAllSymbolStats(prev => ({ ...prev, [symbol]: stats }));
+        });
+
+        const unsubscribeMutation = core.syncManager.onDataMutation(async (symbol) => {
+            if (symbol) {
+                const stats = await core.db.getSymbolStats(symbol);
+                setAllSymbolStats(prev => ({ ...prev, [symbol]: stats }));
             }
         });
 
-        const unsubscribeMutation = core.syncManager.onDataMutation((symbol) => {
-            if (expandedSymbol && (!symbol || symbol === expandedSymbol)) {
-                fetchStats(expandedSymbol);
-            }
+        // Initial Polish: Check engine cache for all library symbols on mount
+        // This ensures if we switched tabs, we get data back instantly.
+        const initialStats: Record<string, any> = {};
+        librarySymbols.forEach(sym => {
+            const stat = core.hydrationEngine.getStats(sym);
+            if (stat) initialStats[sym] = stat;
         });
+        if (Object.keys(initialStats).length > 0) {
+            setAllSymbolStats(prev => ({ ...prev, ...initialStats }));
+        }
 
         return () => {
             unsubscribeSync();
             unsubscribeMutation();
         };
-    }, [expandedSymbol, fetchStats, core]);
-
-    // Initial load of stats for visible items
-    useEffect(() => {
-        // Fetch stats for expanded item or important ones
-        // In the original, it fetched for ALL library symbols. 
-        // We should be careful about performance here.
-        // Let's stick to original behavior for now but maybe optimize later?
-        // Original: librarySymbols.forEach...
-        // This might be heavy if many symbols. 
-        // Optimization: Only fetch if we are actually displaying them?
-        // For now, let's replicate original behavior to ensure no regression in data availability.
-        librarySymbols.forEach(id => {
-            if (!allSymbolStats[id]) fetchStats(id);
-        });
-    }, [librarySymbols, fetchStats, allSymbolStats]);
+    }, [core, librarySymbols]);
 
     const toggleExpand = async (symbolId: string) => {
         if (expandedSymbol === symbolId) {
