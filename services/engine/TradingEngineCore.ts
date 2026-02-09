@@ -93,8 +93,16 @@ export class TradingEngineCore {
         this.notifySubscribers();
     }
 
+    private rawSpeed: number = 1;
+
     setSpeed(speed: number): void {
-        this.timeEngine.setSpeed(speed);
+        this.rawSpeed = speed;
+        // Scale speed by active timeframe duration (Candles per Second)
+        const duration = this.getDuration(this.activeTimeframe);
+        const scaledSpeed = this.rawSpeed * duration;
+
+        console.log(`[Engine] Setting Speed: ${speed}x (Base) * ${duration}s (TF) = ${scaledSpeed}x (Real)`);
+        this.timeEngine.setSpeed(scaledSpeed);
         this.notifySubscribers();
     }
 
@@ -198,6 +206,8 @@ export class TradingEngineCore {
      * Initializes the engine with all available timeframes for the watchlist.
      * Implements cascading hydration to support random-time seeks with intra-candle building.
      */
+    private activeTimeframe: Timeframe = '1m';
+
     /**
      * Initializes the engine with the watchlist.
      * UPDATED: Implements "Active-First" strategy.
@@ -206,6 +216,11 @@ export class TradingEngineCore {
      * 3. Defers hydration of other symbols/timeframes to avoid blocking the UI.
      */
     async initialize(watchlist: string[], currentTf: Timeframe): Promise<void> {
+        // 0. Update Active Timeframe for Speed Scaling
+        this.activeTimeframe = currentTf;
+        // Re-apply speed scaling for new timeframe
+        this.setSpeed(this.rawSpeed);
+
         // 1. Immediate State Update
         this.watchlist = Array.from(new Set([...this.watchlist, ...watchlist]));
 
@@ -289,6 +304,14 @@ export class TradingEngineCore {
         }
     }
 
+    private getDuration(tf: Timeframe): number {
+        const SECONDS: Record<string, number> = {
+            '1m': 60, '5m': 300, '15m': 900, '30m': 1800,
+            '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800, '1mn': 2592000
+        };
+        return SECONDS[tf] || 60;
+    }
+
     setPortfolioState(state: PortfolioState): void {
         this.portfolioEngine.setState(state);
         this.notifySubscribers();
@@ -307,11 +330,44 @@ export class TradingEngineCore {
             const delta = forceTime - currentTime;
             this.timeEngine.tick(delta);
         } else {
-            const nextTime = this.marketEngine.getNextValidTime(this.timeEngine.getTime());
-            if (nextTime !== null) {
-                const delta = nextTime - this.timeEngine.getTime();
-                this.timeEngine.tick(delta);
-            } else {
+            // Continuous Time Logic:
+            // 1. We simply read the current time from TimeEngine (driven by the game loop)
+            // But we need to scale the *tick input* in TimeEngine first? 
+            // NO, TimeEngine.tick(delta) advances its internal counter. 
+            // We need to apply scaling *there* or *here*.
+            // Wait, logic inversion:
+            // TimeEngine loop calculates: deltaSec = (dtMs/1000) * speed.
+            // If speed=1, deltaSec = 0.016 (for 60fps).
+            // We want 1 candle (e.g. 900s) per second.
+            // So we need to feed TimeEngine a speed that includes the duration.
+
+            // Actually, TimeEngine manages the accumulation. We just read it.
+            // If we want TimeEngine to advance FAST, we must setSpeed(speed * duration).
+            // But setSpeed is called by UI.
+
+            // CORRECT APPROACH: 
+            // We override setSpeed in TradingEngineCore to inject the multiplier.
+
+            const currentTime = this.timeEngine.getTime();
+
+            // 2. Gap Skipping Logic
+            // If the current time is "stuck" in a gap where no data exists for a long time,
+            // we proactively skip to the next valid data point to avoid boring "dead air".
+            // Only do this if the gap is significant (e.g., > 1 hour) to preserve "tick flow" for small gaps.
+            const nextValid = this.marketEngine.getNextValidTime(currentTime);
+
+            if (nextValid !== null && nextValid > currentTime) {
+                const gapSize = nextValid - currentTime;
+                // If gap is > 1 hour (3600s), we warp. 
+                // Adjust this threshold based on UX preference.
+                if (gapSize > 3600) {
+                    // console.log(`[Engine] Skipping gap: ${gapSize}s`);
+                    this.timeEngine.setTime(nextValid);
+                    // The next tick loop will pick this up and render the new candle
+                    return;
+                }
+            } else if (nextValid === null) {
+                // End of data
                 this.pause();
                 return;
             }

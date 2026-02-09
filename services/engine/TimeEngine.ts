@@ -3,7 +3,8 @@ export class TimeEngine {
     private currentTime: number = 0;
     private isPlaying: boolean = false;
     private speed: number = 1;
-    private timer: any = null;
+    private animationFrameId: any = null;
+    private lastFrameTime: number = 0;
     private onTickCallback: (() => void) | null = null;
 
     constructor() { }
@@ -26,10 +27,6 @@ export class TimeEngine {
 
     setSpeed(speed: number): void {
         this.speed = Math.max(0.1, speed);
-        if (this.isPlaying) {
-            this.pause();
-            this.play();
-        }
     }
 
     onTick(callback: () => void): void {
@@ -39,18 +36,47 @@ export class TimeEngine {
     play(): void {
         if (this.isPlaying) return;
         this.isPlaying = true;
+        this.lastFrameTime = performance.now();
+        this.loop();
+    }
 
-        const interval = Math.max(10, 1000 / this.speed);
-        this.timer = setInterval(() => {
-            if (this.onTickCallback) this.onTickCallback();
-        }, interval);
+    private loop = (): void => {
+        if (!this.isPlaying) return;
+
+        const now = performance.now();
+        // Limit max delta to avoid huge jumps if tab was backgrounded
+        const dtMs = Math.min(now - this.lastFrameTime, 100);
+        this.lastFrameTime = now;
+
+        // dt (sec) * speed = simulated seconds to advance
+        const deltaSec = (dtMs / 1000) * this.speed;
+
+        // Advance internal time
+        this.tick(deltaSec);
+
+        // Notify subscribers (The TradingEngineCore will read the new time)
+        if (this.onTickCallback) {
+            this.onTickCallback();
+        }
+
+        // Use requestAnimationFrame for smooth UI sync
+        // If running in a worker/node where requestAnimationFrame is absent, fallback to setTimeout
+        if (typeof requestAnimationFrame !== 'undefined') {
+            this.animationFrameId = requestAnimationFrame(this.loop);
+        } else {
+            this.animationFrameId = setTimeout(this.loop, 16); // ~60fps fallback
+        }
     }
 
     pause(): void {
         this.isPlaying = false;
-        if (this.timer) {
-            clearInterval(this.timer);
-            this.timer = null;
+        if (this.animationFrameId) {
+            if (typeof requestAnimationFrame !== 'undefined') {
+                cancelAnimationFrame(this.animationFrameId);
+            } else {
+                clearTimeout(this.animationFrameId);
+            }
+            this.animationFrameId = null;
         }
     }
 }
