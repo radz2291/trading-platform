@@ -61,6 +61,12 @@ export class MarketEngine {
         return this.masterSymbol;
     }
 
+    clearData(symbol: string) {
+        if (this.data.has(symbol)) {
+            this.data.delete(symbol);
+        }
+    }
+
     /**
      * Returns the price (close) of a symbol at a specific time.
      * Uses binary search to find the candle at or immediately before the time.

@@ -26,7 +26,7 @@ export class EngineFactory {
         const orderEngine = new OrderEngine();
         const portfolioEngine = new PortfolioEngine(10000);
         const dataInventoryEngine = new DataInventoryEngine(syncManager, metaApi);
-        const maintenanceEngine = new MaintenanceEngine(db, syncManager);
+        const maintenanceEngine = new MaintenanceEngine(db, syncManager, marketEngine);
         const timeEngine = new TimeEngine();
 
         // 3. Assemble Core

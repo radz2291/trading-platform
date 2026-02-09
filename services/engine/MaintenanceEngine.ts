@@ -1,5 +1,6 @@
 import { AraDatabase } from '../DatabaseService';
 import { SyncManager } from '../SyncManager';
+import { MarketEngine } from './MarketEngine';
 
 /**
  * MaintenanceEngine encapsulates data lifecycle operations like purging,
@@ -8,14 +9,22 @@ import { SyncManager } from '../SyncManager';
 export class MaintenanceEngine {
     private db: AraDatabase;
     private syncManager: SyncManager;
+    private marketEngine: MarketEngine;
 
-    constructor(db: AraDatabase, syncManager: SyncManager) {
+    constructor(db: AraDatabase, syncManager: SyncManager, marketEngine: MarketEngine) {
         this.db = db;
         this.syncManager = syncManager;
+        this.marketEngine = marketEngine;
     }
 
     async clearSymbolCache(symbol: string): Promise<void> {
+        // 1. Clear In-Memory Cache (Immediate Effect)
+        this.marketEngine.clearData(symbol);
+
+        // 2. Clear Database Cache
         await this.db.clearCache(symbol);
+
+        // 3. Notify System
         this.syncManager.notifyDataChanged(symbol);
     }
 
