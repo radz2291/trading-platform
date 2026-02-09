@@ -247,6 +247,9 @@ export class TradingEngineCore {
 
     setMasterSymbol(symbol: string): void {
         this.marketEngine.setMasterSymbol(symbol);
+        if (!this.watchlist.includes(symbol)) {
+            this.watchlist.push(symbol);
+        }
         this.notifySubscribers();
     }
 
